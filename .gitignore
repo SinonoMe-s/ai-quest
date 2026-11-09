@@ -1,0 +1,19 @@
+# Local browser checks and screenshots
+.edge-check/
+ai-quest/qa-shots/
+
+# Generated archives
+*.zip
+
+# Local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local caches
+__pycache__/
+node_modules/
+.DS_Store
+Thumbs.db

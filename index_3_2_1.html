@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AIのしくみを体験しよう</title>
+  <style>
+    :root {
+      --bg-main: #060a12; --bg-panel: #0d1527; --bg-card: #162035;
+      --text-main: #f8fafc; --text-muted: #94a3b8; --border-color: #2a3a5a;
+      --font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    button, .attn-item, .quiz-btn, .mode-btn { touch-action: manipulation; font-family: inherit; }
+    html, body { width: 100%; height: 100vh; overflow: hidden; background: var(--bg-main); color: var(--text-main); font-family: var(--font-family); display: flex; flex-direction: column; }
+    header { height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 6px 16px; background: rgba(13,21,39,.98); border-bottom: 2px solid var(--border-color); }
+    .app-title { font-size: 1.1rem; font-weight: 900; display: flex; align-items: center; gap: 8px; }
+    .paper-badge { background: linear-gradient(135deg, #0284c7, #9333ea); color: #fff; font-size: .78rem; padding: 2px 8px; border-radius: 999px; font-weight: 800; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn-reset { background: #22314e; color: #f1f5f9; border: 1px solid #3a4e75; padding: 8px 12px; min-height: 40px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+    .app-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 34%) 1fr; gap: 14px; padding: 8px 14px; }
+    .app-layout.home-mode { grid-template-columns: 1fr; }
+    .app-layout.home-mode .arch-sidebar { display: none; }
+    body.home-screen .btn-reset, body.home-screen #stageProgress, body.home-screen #stageTechBadge, body.home-screen.home-hide-nav .unified-nav-bar { display: none; }
+    .arch-sidebar { background: var(--bg-panel); border: 2px solid var(--border-color); border-radius: 14px; padding: 8px 10px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .arch-title { font-weight: 900; text-align: center; letter-spacing: .04em; }
+    .arch-caption, .arch-kind { text-align: center; color: #38bdf8; font-weight: 800; font-size: .86rem; }
+    .arch-mode-toggle { display: flex; gap: 6px; margin: 6px 0; }
+    .mode-btn { flex: 1; min-height: 40px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #cbd5e1; font-weight: 800; cursor: pointer; }
+    .mode-btn.active { background: #0284c7; color: #fff; border-color: #38bdf8; }
+    .easy-arch, .detail-arch { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+    .easy-step, .d-block { border: 1.5px solid #334155; border-radius: 10px; padding: 6px 8px; background: #0b1220; }
+    .easy-step.on, .d-block.on { border-color: #f59e0b; box-shadow: 0 0 12px rgba(245,158,11,.45); }
+    .easy-num { color: #fbbf24; font-weight: 900; font-size: .75rem; }
+    .easy-title { font-weight: 900; }
+    .easy-sub, .d-sub { color: var(--text-muted); font-size: .78rem; }
+    .easy-arrow { text-align: center; color: #64748b; }
+    .d-col { margin-top: 8px; }
+    .d-name { font-weight: 900; color: #7dd3fc; margin-bottom: 4px; }
+    .main-workspace { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+    .stage-heading-box { text-align: center; }
+    .daily-title { font-size: clamp(1.15rem, 2.4vh, 1.7rem); }
+    .stage-progress { margin-left: 8px; background: #78350f; color: #fde68a; border-radius: 999px; padding: 2px 8px; font-size: .8rem; }
+    .technical-badge { color: #7dd3fc; font-weight: 800; font-size: .9rem; }
+    .visual-stage { flex: 1; min-height: 0; overflow: auto; background: rgba(13,21,39,.75); border: 2px solid var(--border-color); border-radius: 14px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+    .note { background: rgba(9,15,29,.92); border: 1.5px solid #2a3a5a; border-left: 6px solid #f59e0b; border-radius: 12px; padding: 10px 14px; }
+    .note h3 { font-size: 1.05rem; margin-bottom: 4px; }
+    .note p, .demo { color: #cbd5e1; line-height: 1.45; font-size: .95rem; }
+    .demo { color: #94a3b8; font-size: .82rem; margin-top: 4px; }
+    .cite { font-size: .75rem; color: #fde68a; font-weight: 800; }
+    .cite.check { color: #fb7185; }
+    .more-btn { margin-top: 6px; background: #162035; color: #e2e8f0; border: 1.5px solid #94a3b8; border-radius: 999px; min-height: 40px; padding: 6px 14px; font-weight: 800; cursor: pointer; }
+    .more-box { display: none; margin-top: 6px; color: #e2e8f0; line-height: 1.45; }
+    .more-box.open { display: block; }
+    .stage-fill { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 180px; }
+    .callout { font-size: clamp(1.3rem, 3vh, 2rem); font-weight: 900; text-align: center; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .chip, .attn-item, .quiz-btn { background: #162035; border: 2px solid #3a4e75; color: #fff; border-radius: 12px; min-height: 44px; padding: 8px 12px; font-weight: 900; cursor: pointer; }
+    .chip small, .attn-item small { display: block; font-weight: 700; color: #94a3b8; }
+    .attn-item.source { background: #b45309; border-color: #f59e0b; }
+    .attn-item.target { background: #0369a1; border-color: #38bdf8; }
+    .attn-item.dim { opacity: .45; }
+    .hint { color: #fde68a; font-weight: 800; text-align: center; }
+    .tap { color: #fbbf24; font-weight: 900; text-align: center; }
+    .vec { font-family: ui-monospace, monospace; color: #fda4af; font-size: .85rem; }
+    .stack { display: flex; flex-direction: column-reverse; gap: 6px; width: min(520px, 100%); }
+    .stack .b { border-radius: 10px; padding: 8px 12px; font-weight: 900; text-align: center; }
+    .b.attn { background: #1e3a5f; } .b.norm { background: #3f3f12; color: #fef08a; } .b.ffn { background: #134e4a; } .b.io { background: #312e81; }
+    .bars { width: min(640px, 100%); }
+    .bar-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-weight: 800; }
+    .track { flex: 1; height: 22px; background: #162035; border-radius: 6px; overflow: hidden; }
+    .fill { height: 100%; background: #38bdf8; }
+    .quiz-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(520px, 100%); }
+    .quiz-btn.correct { background: #166534; } .quiz-btn.wrong { background: #7f1d1d; }
+    .photo-board { position: relative; display: flex; gap: 16px; align-items: center; justify-content: center; width: 100%; }
+    .photo-wrap { position: relative; width: min(460px, 58%); aspect-ratio: 4/3; }
+    .photo-wrap img, .photo-wrap .ph { width: 100%; height: 100%; object-fit: contain; border-radius: 12px; background: #0b1220; }
+    .grid3 { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3,1fr); grid-template-rows: repeat(3,1fr); }
+    .cell { border: 1px solid rgba(15,23,42,.55); color: #0f172a; font-weight: 900; display: flex; align-items: flex-start; justify-content: flex-end; padding: 4px; }
+    .cell span { background: rgba(255,255,255,.88); border-radius: 99px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: .8rem; }
+    .tile-col { width: 280px; display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; position: relative; }
+    .attn-stage { position: relative; width: min(720px, 100%); padding-top: 42px; }
+    .svg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .noise { width: min(360px, 80%); aspect-ratio: 1; display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; }
+    .noise i { display: block; border-radius: 6px; min-height: 64px; }
+    .task-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; }
+    .task-card { background: #0b1220; border: 2px solid #334155; border-radius: 16px; min-height: 140px; color: #fff; cursor: pointer; padding: 16px; text-align: center; }
+    .task-card:hover { border-color: #38bdf8; }
+    .task-name { display: block; font-size: 1.25rem; font-weight: 900; margin: 6px 0; }
+    .task-blurb { color: #94a3b8; font-weight: 700; }
+    .unified-nav-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0d1527; border: 2px solid var(--border-color); border-radius: 12px; padding: 6px 14px; }
+    .nav-btn-major, .btn-autoplay, .btn-speed { min-height: 44px; border-radius: 10px; font-weight: 900; cursor: pointer; padding: 8px 16px; }
+    .nav-btn-major.prev { background: #162035; color: #cbd5e1; border: 2px solid #2a3a5a; }
+    .nav-btn-major.next { background: linear-gradient(135deg, #0284c7, #0369a1); color: #fff; border: none; }
+    .btn-autoplay { background: #f59e0b; color: #111; border: none; }
+    .btn-autoplay.playing { background: #b45309; color: #fff; }
+    .btn-speed { background: #162035; color: #fde68a; border: 2px solid #f59e0b; }
+    .nav-center { display: flex; gap: 8px; }
+    footer { height: 28px; flex-shrink: 0; display: flex; gap: 16px; align-items: center; justify-content: center; color: #64748b; font-size: .75rem; overflow: hidden; }
+    .final { font-size: 1.05rem; line-height: 1.55; font-weight: 700; }
+    .inactivity-modal { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .inactivity-modal.active { display: flex; }
+    .inactivity-card { background: #162035; border: 3px solid #f59e0b; border-radius: 16px; padding: 24px 36px; text-align: center; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="app-title"><span>AIのしくみを体験しよう</span><span class="paper-badge" id="paperBadge">タスクごとに仕組みが違います</span></div>
+    <button class="btn-reset" onclick="goHome()">↺ 最初から</button>
+  </header>
+  <div class="app-layout home-mode" id="layout">
+    <aside class="arch-sidebar">
+      <div class="arch-title">MODEL ARCHITECTURE</div>
+      <div class="arch-caption">下から上へ処理が進みます</div>
+      <div class="arch-kind" id="archKind"></div>
+      <div class="arch-mode-toggle">
+        <button type="button" class="mode-btn active" id="btnEasy" onclick="setArchMode('easy')">かんたん</button>
+        <button type="button" class="mode-btn" id="btnDetail" onclick="setArchMode('detail')">くわしい</button>
+      </div>
+      <div id="archBody"></div>
+    </aside>
+    <div class="main-workspace">
+      <div class="stage-heading-box">
+        <h2 class="daily-title"><span id="stageTitle">タスクを選んでね</span> <span class="stage-progress" id="stageProgress"></span></h2>
+        <div class="technical-badge" id="stageTechBadge"></div>
+      </div>
+      <div class="visual-stage" id="stage"></div>
+      <div class="unified-nav-bar">
+        <button class="nav-btn-major prev" id="btnPrev" onclick="step(-1)">◀ ひとつ戻る</button>
+        <div class="nav-center">
+          <button class="btn-autoplay" id="btnAuto" onclick="toggleAuto()">▶ 自動再生</button>
+          <button class="btn-speed" id="btnSpeed" onclick="toggleSpeed()">ふつう 15秒</button>
+        </div>
+        <button class="nav-btn-major next" id="btnNext" onclick="step(1)">ひとつ進む ▶</button>
+      </div>
+    </div>
+  </div>
+  <footer>
+    <div>※ 数値・線の太さは教材用サンプルです</div>
+    <div>※ 簡略化している箇所は、画面内に「簡略化」と書いてあります</div>
+  </footer>
+  <div class="inactivity-modal" id="idleModal">
+    <div class="inactivity-card">
+      <h3>体験を続けますか？</h3>
+      <p style="color:#94a3b8">操作がないため、最初の画面に戻ります</p>
+      <div style="font-size:3rem;font-weight:900;color:#f59e0b" id="idleCount">15</div>
+      <button style="background:#f59e0b;border:none;border-radius:999px;padding:8px 18px;font-weight:800;cursor:pointer" onclick="bump()">画面をさわって続ける</button>
+    </div>
+  </div>
+<script>
+const DISCLAIMER = "この体験は、各タスクの代表的な論文（翻訳：Vaswani+ 2017、会話：GPT-3 / InstructGPT、画像認識：ViT、写真の説明：CPTR、画像生成：Latent Diffusion）の構成をもとにした一例です。実際のAIサービス（ChatGPT、翻訳アプリ、画像生成サービスなど）は、1つのモデルだけで動いているのではなく、LLMを含む複数のモデルや処理（検索、安全対策、後処理など）が組み合わさった、もっと複雑な仕組みです。内部構成が公開されていないものも多くあります。";
+const SAMPLE = "※ この数値は教材用サンプルです。実際のモデルの計算結果ではありません。";
+const LINE = "※ 線の太さは注目のイメージです。注意の重みは、モデルの判断理由そのものではありません。";
+const NORM_NOTE = "正規化の位置は論文ごとに違います。翻訳と CPTR は、残差を足したあとに LayerNorm を置く post-norm です。GPT-3 と ViT は、注意や FFN の前に LayerNorm を置く pre-norm です。";
+
+const TASKS = [
+  { id:"translate", name:"翻訳", blurb:"日本語を英語にする", badge:"Vaswani+ 2017" },
+  { id:"chat", name:"AIとの会話", blurb:"続きの言葉で返事をする", badge:"GPT-3 / InstructGPT" },
+  { id:"continue", name:"文章の続き", blurb:"次の言葉を予測する", badge:"GPT-3" },
+  { id:"vision", name:"画像認識", blurb:"写真をクラスに分ける", badge:"ViT Dosovitskiy+ 2020" },
+  { id:"caption", name:"写真の説明", blurb:"写真を文で説明する", badge:"CPTR Liu+ 2021" },
+  { id:"draw", name:"絵を描く", blurb:"文から絵を作る", badge:"Latent Diffusion" }
+];
+
+const CAT = ["カーテン","カーテン","カーテン","背中","肩","顔","腰","胸","前足"];
+const TR_SRC = ["吾輩","は","猫","で","ある"];
+const SUN_WORDS = ["夕焼け","の","海"];
+
+function cite(text, ok){ return { cite:text, ok: ok !== false }; }
+function disclaimer(){ return { title:"この体験で見た範囲", badge:"注記", ...cite("各タスクの代表論文に基づく注記"), headline:"論文の構成をもとにした一例です", body:`<p class="final">${DISCLAIMER}</p>`, kind:"static", easy:3 }; }
+
+function postStack(title){ return `<div class="stack"><div class="b io">入力</div><div class="b attn">${title}</div><div class="b norm">残差を足す → LayerNorm</div><div class="b ffn">Feed Forward</div><div class="b norm">残差を足す → LayerNorm</div></div>`; }
+function preStack(a,b){ return `<div class="stack"><div class="b io">入力</div><div class="b norm">LayerNorm</div><div class="b attn">${a}</div><div class="b io">残差を足す</div><div class="b norm">LayerNorm</div><div class="b ffn">${b}</div><div class="b io">残差を足す</div></div>`; }
+
+const ARCH = {
+  translate: {
+    kind:"Encoder–Decoder。注意は Encoder が双方向、Decoder の自己注意は因果。",
+    easy:["文をトークンに分ける","数字と位置を足す","原文と訳文を関係づける","1語ずつ訳す"],
+    cols:[
+      ["Encoder","Inputs","Input Embedding","正弦波の位置符号","Self-Attention","Add & Norm","Feed Forward","Add & Norm","×N"],
+      ["Decoder","Outputs (shifted right)","Output Embedding","正弦波の位置符号","Masked Self-Attention","Add & Norm","Cross-Attention","Add & Norm","Feed Forward","Add & Norm","Linear","Softmax"]
+    ]
+  },
+  chat: {
+    kind:"Decoder-only。因果マスク。Cross-Attention はありません。",
+    easy:["会話を1本にする","数字と位置","後ろを見ない注意","1語ずつ続ける"],
+    cols:[["Decoder","整形した入力","Token + Position","LayerNorm","因果 Self-Attention","残差","LayerNorm","Feed Forward","残差","×N","Linear","Softmax"]]
+  },
+  continue: {
+    kind:"Decoder-only。会話用の整形はありません。",
+    easy:["文をトークンに分ける","数字と位置","後ろを見ない注意","1語ずつ続ける"],
+    cols:[["Decoder","入力文","Token + Position","LayerNorm","因果 Self-Attention","残差","LayerNorm","Feed Forward","残差","×N","Linear","Softmax"]]
+  },
+  vision: {
+    kind:"Encoder-only。マスクのない双方向の注意。Decoder はありません。",
+    easy:["画像をパッチに分ける","線形射影と位置","Encoderで混ぜる","クラスを決める"],
+    cols:[["Encoder","画像","パッチ + 線形射影","[class]","位置埋め込み","LayerNorm","Self-Attention","残差","LayerNorm","MLP","残差","×L","出力の LayerNorm","分類ヘッド"]]
+  },
+  caption: {
+    kind:"Encoder–Decoder。画像側は双方向、文側の自己注意は因果。",
+    easy:["写真をパッチに分ける","線形射影と位置","パッチ同士を混ぜる","1語ずつ説明する"],
+    cols:[
+      ["Image Encoder","パッチ","線形射影","学習可能な位置","Self-Attention","Add & Norm","FFN","Add & Norm","×12"],
+      ["Caption Decoder","単語","正弦波の位置","Masked Self-Attention","Cross-Attention","FFN","Linear","Softmax"]
+    ]
+  },
+  draw: {
+    kind:"テキスト側は Transformer。ノイズを取る本体は U-Net（CNN系）です。",
+    easy:["文を特徴にする","潜在ノイズから始める","U-Netでノイズを予測","VAEで絵に戻す"],
+    cols:[
+      ["テキスト","指示文","BERTトークナイザ","Transformer τθ","特徴ベクトル列"],
+      ["画像側","VAE潜在のノイズ","時刻 t","U-Net","ノイズ予測","サンプラー（ネットワークの外）","VAEデコーダ"]
+    ]
+  }
+};
+
+function lmBody(isChat){
+  const name = isChat ? "会話" : "続き";
+  const frames = [];
+  if (isChat) frames.push({
+    title:"会話を、1本の入力に整形する", badge:"プロンプト", ...cite("InstructGPT Ouyang+ 2022 Section 3（指示への返答）"),
+    headline:"誰の発言かを、入力の形で渡します",
+    body:"<p>画面では「ユーザー：」「AI：」と区切ります。これは簡略化です。</p><p class='demo'>実際の特殊トークンの形式は公開されていないものがあり、サービスごとに違います。</p><div class='callout'>ユーザー：雨の日、家で何をしよう？<br>AI：</div>",
+    more:"GPT-3 の論文自体は、この会話整形を定義していません。指示に沿う調整は InstructGPT の段階です。",
+    kind:"static", easy:0
+  });
+  frames.push({
+    title: isChat ? "整形した入力をトークンに分ける" : "文をトークンに分ける", badge:"Tokenizer",
+    ...cite("Brown+ 2020 Section 2.1（reversible tokenization。GPT-2 と同じ）"),
+    headline:"入力全体を、小さな単位に分けて並べます",
+    body:"<p>単語区切りは簡略化です。実際の BPE 断片は作っていません。</p>",
+    tokens: isChat ? ["ユーザー","雨の日","家で","何をしよう","AI"] : ["今日","は","いい","天気","だから"],
+    kind:"tokens", easy:0
+  });
+  frames.push({
+    title:"埋め込みに、位置を足す", badge:"Token + Position",
+    ...cite("Brown+ 2020 Section 2.1"),
+    headline:"正弦波の位置符号とは書かれていません",
+    body:`<p>Brown+ 2020 は「GPT-2 と同じ構成」とし、その中に pre-normalization を含めています。位置の入れ方が学習された絶対位置である、という語句はこの節だけでは確認できないため、要確認です。</p><div class="row"><div class="chip">今日<small class="vec">[0.2, -0.4, 0.1]</small></div><div class="chip">位置1<small class="vec">教材用サンプル</small></div></div><p class="demo">${SAMPLE} 3次元に区切った各次元に、人が読める意味はありません。</p>`,
+    kind:"static", easy:1
+  });
+  frames.push({
+    title:"入力の中でも、自分より後ろは見ない", badge:"Causal mask",
+    ...cite("Brown+ 2020 Section 2（自己回帰。未生成の続きは条件に入らない）"),
+    headline:"これは、まだ書いていない右側を隠す演出ではありません",
+    body:"<p>並んでいる入力のうち、各トークンは自分より後ろを参照しない決まりです。入力として既にある部分は、このマスクのもとでまとめて処理できます。</p>",
+    words: isChat ? ["ユーザー","雨の日","家で","何をしよう","AI"] : ["今日","は","いい","天気","だから"],
+    causal:true, weights: isChat ? {"何をしよう":{"家で":0.8,"雨の日":0.7}} : {"だから":{"天気":0.86,"は":0.3}},
+    kind:"attn", easy:2
+  });
+  frames.push({
+    title:"同じブロックを、層の数だけ通す", badge:"Pre-norm × N",
+    ...cite("Brown+ 2020 Section 2.1、Table 2.1"),
+    headline:"175B と呼ばれたモデルは 96 層です",
+    body: preStack("因果 Self-Attention","Feed Forward") + `<p class="demo">各トークンは、このブロックを全層通ります。層数はモデルによって違います（Table 2.1 では 12〜96）。</p>`,
+    more:"くわしく：Brown+ 2020 は、層ごとに dense な注意と、局所的な帯状の sparse attention を交互に使う、と述べています。かんたん図では因果マスク付きの Self-Attention としてまとめています。" + NORM_NOTE,
+    kind:"static", easy:2
+  });
+  frames.push({
+    title:"次の語の分布にする", badge:"次トークン",
+    ...cite("Brown+ 2020 Section 2.1"),
+    headline:"次のトークンの分布を作ります",
+    body:"<p>画面は上位候補だけです。</p><p class='cite check'>要確認：語彙全体を合計100%にする Softmax という語は、Brown+ 2020 Section 2.1 では確認できません。</p>",
+    bars: isChat ? [["映画を",46],["本を",18],["寝よう",9],["ほか",27]] : [["散歩",44],["買い物",18],["昼寝",11],["ほか",27]], barNote: SAMPLE+" 上位候補の例です。合計100%は教材上の説明で、Brown 本文の Softmax という語は要確認です。",
+    kind:"bars", easy:3
+  });
+  frames.push({
+    title:"分布から、1語を選ぶ", badge:"サンプリング",
+    ...cite("一般的な生成設定の例"),
+    headline:"いつも最大の語を選ぶわけではありません",
+    body:"<p>温度は分布のばらつき、top-p は累積確率で候補を限る、という説明用の例です。</p><p class='demo'>top-p は、ここでは Brown+ 2020 の記述として紐づけていません。一般的な生成設定の例です。</p>",
+    kind:"static", easy:3
+  });
+  frames.push({
+    title:"選んだ1語を足して、もう一度通す", badge:"1トークンずつ",
+    ...cite("Brown+ 2020 の自己回帰生成"),
+    headline:"足した語も、全層を通ります",
+    steps: isChat
+      ? [{w:"映画", opts:["映画","散歩","掃除","宿題"], note:"教材用の上位候補です。"}, {w:"を", opts:["を","が","は","も"], note:"助詞の候補も分布に入ります。"}, {w:"見る", opts:["見る","読む","買う","寝る"], note:""}, {w:"EOS", opts:["EOS","です","ね","よ"], note:"終了トークンは教材上の表記です。"}]
+      : [{w:"散歩", opts:["散歩","買い物","昼寝","勉強"], note:""}, {w:"に", opts:["に","を","へ","で"], note:""}, {w:"行こう", opts:["行こう","行きます","行きたい","行った"], note:""}, {w:"EOS", opts:["EOS","ね","よ","。"], note:"終了トークンは教材上の表記です。"}],
+    prefix: isChat ? "AI：" : "今日はいい天気だから",
+    kind:"gen", easy:3
+  });
+  if (isChat) frames.push({
+    title:"学習のしかた", badge:"事前学習 → 指示への調整",
+    ...cite("Brown+ 2020 の次トークン予測 / InstructGPT Figure 2、Section 3.1"),
+    headline:"推論で見ていた次の語の予測と、学習の手続きは別です",
+    body:"<p>事前学習では、次のトークンを予測します。InstructGPT はその後に3段階あります。人が書いた返答で教師あり調整し、出力の比較から報酬モデルを作り、PPO でその報酬を上げます。</p>",
+    more:"比較データは、同じ入力に対する複数の出力のどちらが好ましいか、という人の順位です。報酬モデルは GPT-3 をスカラー出力に変えたもので、論文の実験では 6B の報酬モデルを使っています。",
+    kind:"static", easy:3
+  });
+  else frames.push({
+    title:"学習のしかた", badge:"次トークン予測",
+    ...cite("Brown+ 2020 Section 2"),
+    headline:"文章の続きも、学習の目的は次のトークンの予測です",
+    body:"<p>会話向けの教師あり調整や報酬モデルは、このタスクの推論フローには入っていません。それらは InstructGPT の手続きです。</p>",
+    kind:"static", easy:3
+  });
+  frames.push(disclaimer());
+  return frames;
+}
+
+const FLOWS = {
+  translate: [
+    { title:"訳したい文", badge:"Inputs", ...cite("Vaswani+ 2017 Figure 1"), headline:"Encoder に入るのは、訳したい側の文です", body:"<div class='callout'>吾輩は猫である</div>", kind:"static", easy:0 },
+    { title:"トークンに分ける", badge:"BPE の簡略化", ...cite("Vaswani+ 2017 Section 5.1"), headline:"論文の実験は byte-pair encoding です", body:"<p>語彙は原文と訳文で共有し、約37000トークンです。画面の区切りは単語単位の簡略化で、実在の BPE 断片ではありません。</p><p>「は」は係助詞、「で」は断定の助動詞です。</p>", tokens:TR_SRC, kind:"tokens", easy:0 },
+    { title:"番号にする", badge:"Token ID", ...cite("Vaswani+ 2017 Section 3.4"), headline:"トークンは、埋め込みを引くための番号になります", body:"", tokens:TR_SRC.map((t,i)=>t+" → "+(101+i*7)), kind:"tokens", easy:1 },
+    { title:"埋め込みに、正弦波の位置を足す", badge:"Embedding + PE", ...cite("Vaswani+ 2017 Section 3.5"), headline:"位置は、学習するベクトルではなく正弦波です", body:`<p>Base モデルの d_model は 512 です（Table 3）。画面の3次元は教材用サンプルで、各次元に人が読める意味はありません。</p><div class="row"><div class="chip">猫<small class="vec">[0.2, 0.5, -0.1]</small></div><div class="chip">位置の正弦波<small class="vec">[0.0, 1.0, 0.0]</small></div></div><p class="demo">${SAMPLE}</p>`, kind:"static", easy:1 },
+    { title:"Encoder は、文の中を双方向に見る", badge:"Multi-Head Self-Attention", ...cite("Vaswani+ 2017 Section 3.2.2、Figure 2"), headline:"Q、K、V で、どこをどれだけ混ぜるかを計算します", body:`<p>${LINE}</p>`, words:TR_SRC, weights:{"猫":{"は":0.4,"吾輩":0.75,"で":0.55}}, kind:"attn", easy:2 },
+    { title:"Encoder の1層を、N回くり返す", badge:"Post-norm × N", ...cite("Vaswani+ 2017 Figure 1、Table 3"), headline:"Base では N=6、ヘッド数 h=8、d_ff=2048 です", body: postStack("Multi-Head Self-Attention")+"<p class='demo'>層数はモデルによって違います。この図の順序は翻訳論文の post-norm です。</p>", more:NORM_NOTE, kind:"static", easy:2 },
+    { title:"Decoder は、先の訳語を見ない", badge:"Masked Self-Attention", ...cite("Vaswani+ 2017 Section 3.1、Figure 1"), headline:"推論では、まだ生成していない位置を参照しません", body:"<p>学習でこのマスクを使う理由は、正解の先を見て次の語を当てるのを防ぐためです。その説明は学習のフレームに分けています。</p>", words:["I","am","a"], causal:true, weights:{"a":{"am":0.7,"I":0.45}}, kind:"attn", easy:2 },
+    { title:"訳文側から、原文側を参照する", badge:"Cross-Attention", ...cite("Vaswani+ 2017 Section 3.2.3"), headline:"Q は Decoder、K と V は Encoder の最終出力です", body:"<p>各 Decoder 層がこれを持ちます。ヘッドも層も複数なので、原文の1語が訳語を決めた、とは言いません。</p>", src:["I","am"], dst:TR_SRC, weights:{"am":{"猫":0.8,"は":0.55},"I":{"吾輩":0.7}}, kind:"cross", easy:2 },
+    { title:"Decoder も、同じ形の層を重ねる", badge:"Decoder × N", ...cite("Vaswani+ 2017 Figure 1"), headline:"Masked Self-Attention、Cross-Attention、FFN の順です", body: postStack("Masked → Cross → FFN を1層とする")+"<p class='demo'>各部分のあとに、残差と LayerNorm が入ります。</p>", kind:"static", easy:2 },
+    { title:"語彙全体の分布にする", badge:"Linear → Softmax", ...cite("Vaswani+ 2017 Section 3.4"), headline:"Softmax は語彙全体を合計100%に正規化します", body:"<p>表示は上位候補だけです。埋め込み行列と、この直前の線形変換は重みを共有します。</p>", bars:[["cat",48],["a",16],["the",9],["ほか",27]], kind:"bars", easy:3 },
+    { title:"1トークンを出して、入力に足す", badge:"Autoregressive", ...cite("Vaswani+ 2017 Figure 1（outputs shifted right）"), headline:"1ステップで出すのは1トークンです", steps:[
+      {w:"I", opts:["I","am","cat","the"], note:"Cross-Attention は複数の原文トークンに分かれます。"},
+      {w:"am", opts:["am","is","are","be"], note:"教材用の上位候補です。"},
+      {w:"a", opts:["a","the","one","my"], note:""},
+      {w:"cat", opts:["cat","dog","bird","fish"], note:""},
+      {w:"EOS", opts:["EOS","period","and","of"], note:"終了トークン（EOS）は教材上の表記です。"}
+    ], prefix:"", kind:"gen", easy:3 },
+    { title:"終了までくり返す", badge:"EOS", ...cite("教材上の表記。Vaswani+ 2017 Figure 1 にはこの表示名はない"), headline:"終了トークン（EOS）と表示しています", body:"<p>論文の Figure 1 には、この文字列は明記されていません。教材上の表記です。EOS が出るまで、出したトークンを Decoder の入力に足します。</p>", kind:"static", easy:3 },
+    { title:"学習のしかた", badge:"正解を1つずらす", ...cite("Vaswani+ 2017 Section 3.1、Section 5.4"), headline:"学習では、出力埋め込みを1つずらして入れます", body:"<p>Section 3.1 は、マスクと「出力埋め込みを1つずらす」ことで、位置 i の予測がそれより前の既知の出力だけに依存する、と述べています。対訳データで次のトークンを予測します。</p><p>Section 5.4 では、学習時にラベルスムージング（ε=0.1）を使います。</p>", more:"カンニング防止、と呼べるのはこの学習時のマスクです。推論時のマスクは、まだ存在しないトークンを条件に入れないためです。", kind:"static", easy:3 },
+    disclaimer()
+  ],
+  chat: null,
+  continue: null,
+  vision: [
+    { title:"分類したい画像", badge:"Image", ...cite("Dosovitskiy+ 2020 Figure 1"), headline:"まだクラス名は決まっていません", body:"<div class='photo-board'><div class='photo-wrap'><img src='cat_photo.jpg' alt='窓辺の猫'></div></div>", kind:"static", easy:0 },
+    { title:"パッチに分ける", badge:"Patch", ...cite("Dosovitskiy+ 2020 Section 3.1、付録の学習解像度"), headline:"枚数は N=HW/P² です", body:"<p>論文はパッチ数を N=HW/P² と書きます。付録の学習解像度は 224、ViT-B/16 は 16×16 なので、計算すると 196 枚です。画面の格子は見やすくするための簡略化で、196枚にはしていません。</p><p class='demo'>この段階では、猫や顔といった意味のラベルは付けません。</p>", kind:"grid", labels:null, easy:0 },
+    { title:"平坦化して、線形射影する", badge:"Patch embedding", ...cite("Dosovitskiy+ 2020 Equation (1)"), headline:"各パッチは、長さ D のベクトルになります", body:`<p>ViT-Base の D は 768 です（Table 1）。画面の3数は教材用サンプルで、単語の意味ではありません。</p><div class="chip">パッチ1<small class="vec">[0.12, -0.4, 0.3]</small></div><p class="demo">${SAMPLE}</p>`, kind:"static", easy:1 },
+    { title:"先頭に [class] を付ける", badge:"Class token", ...cite("Dosovitskiy+ 2020 Equation (1)"), headline:"分類に使うのは、この先頭トークンの最終出力です", body:"<div class='row'><div class='chip source'>[class]</div><div class='chip'>パッチ1</div><div class='chip'>パッチ2</div><div class='chip'>…</div></div>", kind:"static", easy:1 },
+    { title:"学習可能な位置を足す", badge:"Position embedding", ...cite("Dosovitskiy+ 2020 Equation (1)"), headline:"位置埋め込み E_pos は学習するパラメータです", body:"<p>正弦波ではありません。パッチ数+1 個のベクトルを足します。</p>", kind:"static", easy:1 },
+    { title:"Encoder を L 層通す", badge:"Pre-norm Encoder", ...cite("Dosovitskiy+ 2020 Equations (2)(3)、Table 1"), headline:"ViT-Base は L=12、ヘッド 12、MLP 幅 3072 です", body: preStack("Multi-Head Self-Attention","MLP（GELU）")+"<p>注意にマスクはありません。LayerNorm は各ブロックの前です。</p>", more:"畳み込みは、近い画素から階層的に特徴を作ります。ViT はパッチ列の自己注意で、最初の層から離れたパッチも参照できます。"+NORM_NOTE, kind:"static", easy:2 },
+    { title:"クラスを決める", badge:"Classification head", ...cite("Dosovitskiy+ 2020 Equation (4)、Section 3.1–3.2"), headline:"クラス位置の出力に LayerNorm をかけ、分類ヘッドへ渡します", body:"<p>式 (4) は y = LN(z_L^0) です。分類ヘッドは、事前学習時は隠れ層1つの MLP、fine-tune 時は線形層です。</p><p class='cite check'>要確認：クラススコアを Softmax で確率にする、という文は今回確認した本文にはありません。下の棒は教材用のスコア例です。</p>", bars:[["猫",62],["犬",14],["家具",8],["ほか",16]], barNote: SAMPLE+" クラススコアの例です。Softmax で合計100%にする、という記述は要確認です。", kind:"bars", easy:3 },
+    { title:"学習のしかた", badge:"Pre-train → fine-tune", ...cite("Dosovitskiy+ 2020 Section 3.2、4"), headline:"大きな画像集合で事前学習し、分類データで調整します", body:"<p>論文では ImageNet-21k や JFT-300M での事前学習と、下流データへの fine-tune を比べています。推論フレームの Softmax は、その調整後の分類ヘッドの話です。</p>", kind:"static", easy:3 },
+    disclaimer()
+  ],
+  caption: [
+    { title:"説明したい写真", badge:"Image", ...cite("Liu+ 2021 Figure 1"), headline:"同じ写真を、このタスクのすべての段階で使います", body:"<div class='photo-board'><div class='photo-wrap'><img src='cat_photo.jpg' alt='窓辺の猫'></div></div>", kind:"static", easy:0 },
+    { title:"パッチ列にする", badge:"16×16", ...cite("Liu+ 2021 Section 2.1"), headline:"論文の設定は 384×384、パッチ16で 576 枚です", body:"<p>画面は 3×3 の簡略化です。576枚にはしていません。</p>", kind:"grid", labels:null, easy:0 },
+    { title:"線形射影だけをする", badge:"Patch embedding", ...cite("Liu+ 2021 Section 2.1"), headline:"ここでは意味のラベルを付けません", body:`<p>パッチを平坦化し、線形層で潜在次元へ写します。ベクトルは、のちの単語「猫」の埋め込みと同じ値にしません。</p><div class="chip">パッチ6<small class="vec">[0.31, -0.2, 0.4]</small></div><p class="demo">${SAMPLE} 見た目の数値であり、「顔」というラベルではありません。</p>`, kind:"static", easy:1 },
+    { title:"学習可能な位置を足す", badge:"1D position", ...cite("Liu+ 2021 Section 2.1"), headline:"画像側の位置は、学習可能な1次元の埋め込みです", body:"<p>単語側の位置は、この次の Decoder で正弦波を使います。方式が違います。</p>", kind:"static", easy:1 },
+    { title:"Encoder でパッチ同士を混ぜる", badge:"Encoder ×12", ...cite("Liu+ 2021 Section 2.1、Section 3"), headline:"Encoder は12層、幅768、ヘッド12です", body: postStack("Multi-Head Self-Attention")+"<p>層を通ったあとで、教材用に読みを添えます。これはモデルが出力したラベルではありません。</p>"+CAT.map((t,i)=>`<span class="chip">${i+1} ${t}</span>`).join(""), more:NORM_NOTE+" CPTR の式は、部分層のあとに残差と LayerNorm です。", kind:"static", easy:2 },
+    { title:"書き始めた文に、正弦波の位置を足す", badge:"Word + sinusoid", ...cite("Liu+ 2021 Section 2.2"), headline:"単語の位置は正弦波です", body:"<div class='row'><div class='chip'>窓辺<small class='vec'>[0.5, 0.1, -0.3]</small></div></div><p class='demo'>このベクトルは、パッチ6の [0.31, -0.2, 0.4] とは別の教材用サンプルです。</p>", kind:"static", easy:1 },
+    { title:"まだ書いていない語は見ない", badge:"Masked Self-Attention", ...cite("Liu+ 2021 Section 2.2"), headline:"文の自己注意はマスク付きです", words:["窓辺","で","伸びる"], causal:true, weights:{"伸びる":{"で":0.6,"窓辺":0.4}}, kind:"attn", easy:2 },
+    { title:"語から、パッチを参照する", badge:"Words-to-patches", ...cite("Liu+ 2021 Section 2.2、Figure 3"), headline:"Q は単語側、K と V は Encoder の出力です", body:"<p>「このタイルに強く注目している」までを示します。形から語が続く、といった理由にはしません。</p>", kind:"cap", easy:2 },
+    { title:"Decoder は4層です", badge:"Decoder ×4", ...cite("Liu+ 2021 Section 2.2、Section 3、Table 3"), headline:"Masked Self-Attention、Cross-Attention、FFN の順です", body: postStack("3つの部分層")+"<p class='demo'>実験設定は Encoder 12層、Decoder 4層、次元768、ヘッド12です。交差エントロピーだけの比較（Table 3）では、Decoder 4層・次元768がよい結果でした。</p>", kind:"static", easy:2 },
+    { title:"次の語の分布", badge:"Linear → Softmax", ...cite("Liu+ 2021 Section 2.2"), headline:"語彙サイズの線形層のあと、Softmax です", bars:[["猫",44],["で",15],["窓",9],["ほか",32]], kind:"bars", easy:3 },
+    { title:"1語ずつ足す", badge:"生成", ...cite("Liu+ 2021 Figure 1"), steps:[
+      {w:"窓辺", opts:["窓辺","ソファ","庭","床"], note:"カーテンのパッチに強く注目している、という教材用サンプルです。"},
+      {w:"で", opts:["で","に","を","が"], note:""},
+      {w:"伸びる", opts:["伸びる","座る","眠る","歩く"], note:"前足のパッチへの注目は、理由の証明ではありません。"},
+      {w:"猫", opts:["猫","犬","人","布"], note:"顔のパッチに強く注目しています。"},
+      {w:"EOS", opts:["EOS","。","です","ね"], note:"終了トークンは教材上の表記です。"}
+    ], prefix:"", kind:"gen", easy:3 },
+    { title:"学習のしかた", badge:"Cross-entropy", ...cite("Liu+ 2021 Section 2.2、Section 3"), headline:"本筋は、次の語の交差エントロピーです", body:"<p>Encoder は事前学習済み ViT で初期化します。画像は 384×384、パッチ16、Encoder 12層、Decoder 4層、次元768、ヘッド12です。</p>", more:"論文は、交差エントロピーのあと self-critical training で追加の4エポックを行っています（Section 3）。ここは学習手順の詳細で、推論の1語生成とは別です。", kind:"static", easy:3 },
+    { title:"別の並べ方", badge:"補足", ...cite("補足。CPTR の構成ではありません"), headline:"パッチを、言語モデルの入力列に混ぜる方式もあります", body:"<p>最近は、画像のパッチを言語モデルの入力に並べる方式（LLaVAなど）も多いです。この体験の本体は CPTR の Encoder–Decoder です。</p><p class='demo'>注目の図の発想には、Show, Attend and Tell（Xu+ 2015）も関係します。構造の参照は CPTR です。</p>", kind:"static", easy:3 },
+    disclaimer()
+  ],
+  draw: [
+    { title:"描いてほしい文", badge:"Condition", ...cite("Rombach+ 2022 Section 3.3"), headline:"条件は、文の特徴として U-Net に入ります", body:"<div class='callout'>夕焼けの海</div>", kind:"static", easy:0 },
+    { title:"トークンにする", badge:"BERT tokenizer", ...cite("Rombach+ 2022 Section 4.3.1"), headline:"論文は BERT のトークナイザを使います", body:"<p>単語区切りは簡略化です。</p>", tokens:SUN_WORDS, kind:"tokens", easy:0 },
+    { title:"Transformer で特徴列にする", badge:"τθ", ...cite("Rombach+ 2022 Section 4.3.1、Section 3.3"), headline:"τθ は Transformer です", body:"<p>BERT のトークナイザで分け、Transformer が中間表現 τθ(y) を作ります。</p>", more:"付録の式 (19)–(23) では、このテキスト側の Transformer ブロックは LayerNorm を注意と MLP の前に置く pre-norm です。", kind:"static", easy:0 },
+    { title:"潜在空間のランダムなノイズ", badge:"Latent", ...cite("Rombach+ 2022 Section 3.1、3.2"), headline:"絵そのものではなく、VAE で圧縮した表現から始まります", body:"<p>真っ白なキャンバスではありません。ランダムなノイズです。</p>", kind:"noise", step:0, easy:1 },
+    { title:"U-Net への入力", badge:"zt, t, text", ...cite("Rombach+ 2022 Figure 3、Section 3.3"), headline:"ノイズ入り潜在、時刻 t、テキスト特徴を一緒に使います", body:"<p>体験では4ステップだけ進めます。実際は数十ステップ以上で、回数はモデルと設定によります。具体的な回数はここでは出しません。</p>", kind:"static", easy:1 },
+    { title:"U-Net が、画像側から語を参照する", badge:"Cross-Attention", ...cite("Rombach+ 2022 Section 3.3"), headline:"Q は U-Net の中間表現、K と V はテキスト特徴です", body:"<p>矢印はタイルから単語です。各ステップで、タイルは語の列全体を参照できます。上から順に描く演出にはしていません。本体は畳み込みを含む U-Net で、CNN系です。</p>", kind:"unet", easy:2 },
+    { title:"予測するのはノイズです", badge:"εθ", ...cite("Rombach+ 2022 Section 3.2 / Ho+ 2020"), headline:"Softmax で語を選ぶ処理ではありません", body:"<p>ネットワークの出力は、混ざっているノイズの予測です。回帰であり、語彙の確率ではありません。</p>", kind:"static", easy:2 },
+    { title:"ネットワークの外で、1段分だけ取る", badge:"Sampler", ...cite("Rombach+ 2022 Section 3.2"), headline:"ノイズを減らす更新は、U-Net の外のサンプラーです", body:"<p>4段の簡略化です。実際は数十ステップ以上。回数はモデル・設定によります。</p>", kind:"noise", step:2, easy:3 },
+    { title:"潜在表現を、絵に戻す", badge:"VAE decoder", ...cite("Rombach+ 2022 Section 3.1"), headline:"最後に、VAE のデコーダが画素の画像を作ります", body:"<p>拡散モデルが直接、画素を Softmax で塗っているのではありません。</p><div class='noise' id='doneArt'></div>", kind:"static", easy:3 },
+    { title:"案内を強くする", badge:"Classifier-free guidance", ...cite("Rombach+ 2022 Section 4.3.1（引用 [32]）"), headline:"classifier-free guidance で、文に沿ったサンプルの質が上がります", body:"<p>Section 4.3.1 は、この案内を使うとテキストから画像のサンプルの質が上がる、と述べています。条件ありと条件なしの予測をどう混ぜるかは引用先 [32] の手続きで、この画面では式を出していません。</p><p class='cite check'>要確認：混合の式そのものは、今回開いた LDM 本文には書かれていません。</p>", more:"U-Net の出力を語彙の Softmax にする処理ではありません。Section 3.3 の注意にある Softmax は、Q と K から重みを作る計算です。", kind:"static", easy:2 },
+    { title:"U-Net 以外の形", badge:"補足", ...cite("補足。この体験の骨格は Latent Diffusion"), headline:"ノイズ除去に Transformer を使うモデルも増えています", body:"<p>この体験のネットワークは U-Net（CNN系）です。最近は Transformer 型（DiT、MM-DiTなど）も増えています。</p>", kind:"static", easy:2 },
+    { title:"学習のしかた", badge:"ノイズを当てる", ...cite("Rombach+ 2022 Section 3.2 / Ho+ 2020"), headline:"学習は、足したノイズを予測する回帰です", body:"<p>実画像を VAE で圧縮し、ノイズを足し、そのノイズを当てます。推論のサンプラーとは別の手続きです。</p>", kind:"static", easy:3 },
+    disclaimer()
+  ]
+};
+FLOWS.chat = lmBody(true);
+FLOWS.continue = lmBody(false);
+
+let task = null, frame = 0, archMode = "easy", showMore = false;
+let sel = null, genI = 0, genPhase = 0, quizOrder = null, quizPick = null, quizDone = false;
+let auto = false, autoMs = 15000, autoTimer = null, idle = 0, idleTimer = null;
+
+function flow(){ return task ? FLOWS[task] : []; }
+function cur(){ return flow()[frame-1]; }
+function bump(){ idle = 0; document.getElementById("idleModal").classList.remove("active"); }
+function goHome(){ stopAuto(); task=null; frame=0; bump(); render(); }
+function pick(id){ task=id; frame=1; genI=0; genPhase=0; quizOrder=null; sel=null; showMore=false; render(); }
+function setArchMode(m){ archMode=m; document.getElementById("btnEasy").classList.toggle("active", m==="easy"); document.getElementById("btnDetail").classList.toggle("active", m==="detail"); renderArch(); }
+
+function step(d){
+  bump();
+  if (!task){ if (d>0) return; return; }
+  const f = cur();
+  if (d>0 && f && f.kind==="gen"){
+    if (genPhase<2){ genPhase++; render(); return; }
+    if (genI < f.steps.length-1){ genI++; genPhase=0; quizOrder=null; quizPick=null; quizDone=false; render(); return; }
+  }
+  if (d<0 && f && f.kind==="gen" && (genPhase>0 || genI>0)){
+    if (genPhase>0) genPhase--;
+    else { genI--; genPhase=2; }
+    quizOrder=null; quizDone=false; render(); return;
+  }
+  const n = frame+d;
+  if (n<=0 || n>flow().length){ goHome(); return; }
+  frame=n; genI=0; genPhase=0; quizOrder=null; quizDone=false; sel=null; showMore=false; render();
+}
+function toggleAuto(){ auto ? stopAuto() : startAuto(); }
+function startAuto(){ auto=true; const b=document.getElementById("btnAuto"); b.textContent="⏸ 一時停止"; b.classList.add("playing"); clearInterval(autoTimer); autoTimer=setInterval(()=>step(1), autoMs); }
+function stopAuto(){ auto=false; clearInterval(autoTimer); const b=document.getElementById("btnAuto"); if(b){ b.textContent="▶ 自動再生"; b.classList.remove("playing"); } }
+function toggleSpeed(){ autoMs = autoMs===15000?8000:15000; document.getElementById("btnSpeed").textContent = autoMs===8000?"はやい 8秒":"ふつう 15秒"; if(auto) startAuto(); }
+function toggleMore(){ showMore=!showMore; const box=document.getElementById("moreBox"); if(box) box.classList.toggle("open", showMore); }
+
+function render(){
+  const home = !task;
+  document.body.classList.toggle("home-screen", home);
+  document.body.classList.toggle("home-hide-nav", home);
+  document.getElementById("layout").classList.toggle("home-mode", home);
+  const meta = TASKS.find(t=>t.id===task);
+  document.getElementById("paperBadge").textContent = meta ? meta.badge : "タスクごとに仕組みが違います";
+  document.getElementById("btnPrev").disabled = home;
+  if (home){
+    document.getElementById("stageTitle").textContent = "AIにやってほしいことを選んでね";
+    document.getElementById("stageProgress").textContent = "";
+    document.getElementById("stageTechBadge").textContent = "";
+    document.getElementById("stage").innerHTML = `<div class="note"><h3>タスクごとに仕組みが違います</h3><p>翻訳、会話、文章の続き、画像認識、写真の説明、絵を描く。入力から出力までの処理は、タスクで違います。</p></div><div class="task-grid">${TASKS.map(t=>`<button class="task-card" onclick="pick('${t.id}')"><span class="task-name">${t.name}</span><span class="task-blurb">${t.blurb}</span></button>`).join("")}</div>`;
+    return;
+  }
+  const f = cur();
+  document.getElementById("stageTitle").textContent = f.title;
+  document.getElementById("stageProgress").textContent = `ステップ ${frame} / ${flow().length}`;
+  document.getElementById("stageTechBadge").textContent = f.badge;
+  document.getElementById("btnNext").textContent = frame===flow().length ? "体験完了 ★" : "ひとつ進む ▶";
+  const citeCls = f.ok===false ? "cite check" : "cite";
+  const citeTxt = f.ok===false ? "要確認："+f.cite : f.cite;
+  document.getElementById("stage").innerHTML = `<div class="note"><h3>${f.headline||""}</h3><div>${f.body||""}</div>${f.more?`<button class="more-btn" onclick="toggleMore()">${showMore?"とじる":"くわしく見る"}</button><div class="more-box ${showMore?"open":""}" id="moreBox">${f.more}</div>`:""}<div class="${citeCls}">${citeTxt}</div></div><div class="stage-fill" id="fill">${visual(f)}</div>`;
+  renderArch();
+  requestAnimationFrame(()=>requestAnimationFrame(drawLines));
+}
+function visual(f){
+  if (f.kind==="tokens") return `<div class="tap">トークンを押すと、区切りの説明が出ます</div><div class="row">${f.tokens.map((t,i)=>`<button class="chip" data-i="${i}" onclick="onTok(${i})">${t}</button>`).join("")}</div><div class="hint" id="hint">簡略化した区切りです。</div>`;
+  if (f.kind==="attn") return attnHtml(f.words, f.words, true);
+  if (f.kind==="cross") return attnHtml(f.dst, f.src, false);
+  if (f.kind==="bars") return barsHtml(f.bars, f.barNote);
+  if (f.kind==="gen") return genHtml(f);
+  if (f.kind==="grid") return gridHtml(false);
+  if (f.kind==="cap") return capHtml();
+  if (f.kind==="unet") return unetHtml();
+  if (f.kind==="noise") return noiseHtml(f.step||0);
+  return "";
+}
+function attnHtml(bottom, top, same){
+  const id = same ? "rowA" : "rowB";
+  return `<div class="tap">押した側から、参照先への線が出ます</div><div class="hint" id="hint">${LINE}</div><div class="attn-stage" id="box"><div class="row" id="${same?"rowA":"rowB"}">${top.map(w=>`<button class="attn-item" data-w="${w}" onclick="onAttn('${w}',${same})">${w}</button>`).join("")}</div><div style="height:70px"></div><div class="row" id="rowA">${same?"":bottom.map(w=>`<button class="attn-item" data-w="${w}">${w}</button>`).join("")}</div><svg class="svg-canvas" id="svg"></svg></div>`;
+}
+function barsHtml(bars, note){
+  return `<div class="bars">${bars.map(([w,p])=>`<div class="bar-row"><span style="width:4.5em">${w}</span><div class="track"><div class="fill" style="width:${p}%"></div></div><span>${p}</span></div>`).join("")}</div><p class="demo">${note || SAMPLE+" 上位以外を「ほか」にまとめています。Softmax の正規化は語彙全体です。"}</p>`;
+}
+function genHtml(f){
+  const done = f.steps.slice(0, genPhase===2?genI+1:genI).map(s=>s.w).join(" ");
+  const st = f.steps[genI];
+  let mid = "";
+  if (genPhase===0){
+    mid = `<div class="tap">次の1トークンを予想してみて</div>`;
+    if (!quizOrder || quizOrder.key!==st.w){ quizOrder={key:st.w, arr:[...st.opts].sort(()=>Math.random()-.5)}; quizDone=false; quizPick=null; }
+    mid += `<div class="quiz-grid">${quizOrder.arr.map(o=>`<button class="quiz-btn" onclick="onQuiz('${o}')">${o}</button>`).join("")}</div>`;
+  }
+  if (genPhase>=1){
+    const bars = st.opts.map((o,i)=>[o, o===st.w?52:Math.max(6, 20-i*4)]);
+    mid = barsHtml(bars) + `<p class="hint">${st.note||""}</p>`;
+  }
+  if (genPhase===2) mid += `<p class="hint">「${st.w}」を入力の末尾に足しました。</p>`;
+  return `<div class="callout">${f.prefix} ${done}</div>${mid}<div class="hint" id="hint"></div>`;
+}
+function gridHtml(){
+  return `<div class="photo-board"><div class="photo-wrap"><img src="cat_photo.jpg" alt=""><div class="grid3">${[1,2,3,4,5,6,7,8,9].map(n=>`<div class="cell"><span>${n}</span></div>`).join("")}</div></div></div><p class="demo">格子は簡略化です。意味ラベルは付けていません。</p>`;
+}
+function capHtml(){
+  const tiles = CAT.map((t,i)=>`<button class="attn-item" data-w="${i}" onclick="onCap(${i})"><small>${i+1}</small>${t}</button>`).join("");
+  return `<div class="tap">タイルを押すと、いま書いている語からの線が出ます</div><div class="hint" id="hint">このタイルに強く注目している、と読むところまでです。</div><div class="photo-board" id="box"><div class="photo-wrap"><img src="cat_photo.jpg" alt=""><div class="grid3">${[1,2,3,4,5,6,7,8,9].map(n=>`<div class="cell"><span>${n}</span></div>`).join("")}</div></div><div><button class="attn-item source" data-role="word" data-w="word">いま書く語</button><div class="tile-col" id="rowA" style="margin-top:12px">${tiles}</div></div><svg class="svg-canvas" id="svg"></svg></div>`;
+}
+function unetHtml(){
+  const tiles = Array.from({length:9},(_,i)=>`<button class="attn-item" data-w="t${i}" onclick="onU(${i})">${i+1}</button>`).join("");
+  const words = SUN_WORDS.map(w=>`<button class="attn-item" data-w="${w}">${w}</button>`).join("");
+  return `<div class="tap">どのタイルも、このステップで語の列を参照できます</div><div class="hint" id="hint">${LINE} Qは画像側です。</div><div class="attn-stage" id="box"><div class="row" id="rowB">${words}</div><div style="height:36px"></div><div class="tile-col" id="rowA" style="margin:0 auto">${tiles}</div><svg class="svg-canvas" id="svg"></svg></div>`;
+}
+function noiseHtml(step){
+  const colors = ["#64748b","#334155","#94a3b8","#1e293b","#475569","#0f172a","#cbd5e1","#1e3a5f","#78716c"];
+  const cells = colors.map((c,i)=>`<i style="background:${c};opacity:${0.45+step*0.12}"></i>`).join("");
+  return `<div class="noise">${cells}</div><p class="demo">ランダムな潜在表現のイメージです。絵の完成図でも、実際の潜在チャネルでもありません。</p>`;
+}
+function onTok(i){ const el=document.getElementById("hint"); if(el) el.textContent = task==="translate" && TR_SRC[i]==="は" ? "「は」は係助詞です。区切りは簡略化です。" : task==="translate" && TR_SRC[i]==="で" ? "「で」は断定の助動詞です。区切りは簡略化です。" : "この区切りは教材用の簡略化です。"; }
+function onQuiz(o){ const st=cur().steps[genI]; quizDone=true; quizPick=o; document.querySelectorAll(".quiz-btn").forEach(b=>{ if(b.textContent===st.w) b.classList.add("correct"); else if(b.textContent===o) b.classList.add("wrong"); }); const h=document.getElementById("hint"); if(h) h.textContent = o===st.w ? "分布の上位にある候補です。次へ進むと、上位候補の形を見ます。" : "別の候補も残ります。表示は教材用サンプルです。"; }
+function onAttn(w){ sel=w; drawLines(); }
+function onCap(i){ sel=String(i); const h=document.getElementById("hint"); if(h) h.textContent=`「${CAT[i]}」のタイルに強く注目している、という教材用サンプルです。理由の証明ではありません。`; drawLines(); }
+function onU(i){ sel="t"+i; drawLines(); }
+
+function drawLines(){
+  const svg=document.getElementById("svg"), box=document.getElementById("box");
+  if(!svg||!box) return;
+  svg.innerHTML="";
+  const f=cur(); if(!f) return;
+  const S=box.getBoundingClientRect();
+  const items=[...box.querySelectorAll(".attn-item")];
+  function pt(el, side){ const r=el.getBoundingClientRect(); return {x:r.left+r.width/2-S.left, y:(side==="b"?r.bottom:r.top)-S.top}; }
+  function line(a,b,strong){
+    const p=document.createElementNS("http://www.w3.org/2000/svg","path");
+    const near = Math.abs((a.y - 18) - b.y) < 56;
+    const mid = near ? Math.min(a.y, b.y) - 34 : (a.y + b.y) / 2;
+    p.setAttribute("d",`M ${a.x} ${a.y} C ${a.x} ${mid}, ${b.x} ${mid}, ${b.x} ${b.y}`);
+    p.setAttribute("fill","none"); p.setAttribute("stroke", strong?"#f59e0b":"#38bdf8");
+    p.setAttribute("stroke-width", strong?"6":"2"); svg.appendChild(p);
+  }
+  items.forEach(el=>el.classList.remove("source","target","dim"));
+  if (f.kind==="cap"){
+    const i = sel==null ? 5 : Number(sel);
+    const el = items.find(x=>x.dataset.w===String(i));
+    const word = box.querySelector("[data-role=word]");
+    if(!el || !word) return;
+    el.classList.add("target");
+    line(pt(word,"b"), pt(el,"t"), true);
+    return;
+  }
+  if (f.kind==="unet"){
+    const id = sel || "t4";
+    const src = items.find(x=>x.dataset.w===id);
+    if(!src) return;
+    src.classList.add("source");
+    const words = items.filter(x=>SUN_WORDS.includes(x.dataset.w));
+    words.forEach(w=>{ w.classList.add("target"); line(pt(src,"t"), pt(w,"b"), true); });
+    return;
+  }
+  if (f.kind==="attn" || f.kind==="cross"){
+    const map = f.weights||{};
+    const key = sel || Object.keys(map)[0];
+    const src = items.find(x=>x.dataset.w===key);
+    if(!src) return;
+    src.classList.add("source");
+    const rel = map[key]||{};
+    items.forEach(el=>{
+      if (el===src) return;
+      const w = rel[el.dataset.w]||0;
+      if (f.causal){
+        const words=f.words, si=words.indexOf(key), ti=words.indexOf(el.dataset.w);
+        if (ti>=si) { el.classList.add("dim"); return; }
+      }
+      if (w>=0.6) el.classList.add("target"); else if (w>0) el.classList.add("target"); else el.classList.add("dim");
+      if (w>0 && el!==src) line(pt(src,"b"), pt(el,"t"), w>=0.7);
+    });
+  }
+}
+function renderArch(){
+  const a = ARCH[task]; const host=document.getElementById("archBody"); if(!a){host.innerHTML="";return;}
+  document.getElementById("archKind").textContent = a.kind;
+  const f = cur(); const easy = f ? f.easy : 0;
+  if (archMode==="easy"){
+    const steps=[...a.easy].reverse();
+    host.innerHTML = `<div class="easy-arch">${steps.map((s,i)=>{ const idx=a.easy.length-1-i; return `<div class="easy-step ${idx===easy?"on":""}"><div class="easy-num">${idx+1}</div><div class="easy-title">${s}</div></div>${i<steps.length-1?'<div class="easy-arrow">⬆</div>':''}`; }).join("")}</div>`;
+  } else {
+    host.innerHTML = `<div class="detail-arch"><p class="demo">${NORM_NOTE}</p>${a.cols.map(col=>`<div class="d-col"><div class="d-name">${col[0]}</div>${[...col.slice(1)].reverse().map(b=>`<div class="d-block">${b}</div>`).join("")}</div>`).join("")}</div>`;
+  }
+}
+document.getElementById("stage").addEventListener("click", bump);
+window.addEventListener("resize", ()=>requestAnimationFrame(drawLines));
+idleTimer=setInterval(()=>{
+  if (!task || auto){ idle=0; return; }
+  idle++; const left=60-idle;
+  if (left<=15 && left>0){ document.getElementById("idleModal").classList.add("active"); document.getElementById("idleCount").textContent=left; }
+  else if (left<=0){ bump(); goHome(); }
+},1000);
+["pointerdown","keydown"].forEach(ev=>window.addEventListener(ev, bump, {passive:true}));
+render();
+</script>
+</body>
+</html>

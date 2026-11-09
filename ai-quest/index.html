@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a28">
+  <meta name="description" content="AIのしくみを冒険しながら学ぶ、文化祭向けオフライン教材。">
+  <title>AI QUEST — ことばの森</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand" aria-label="AI QUEST">
+        <span class="brand-mark" aria-hidden="true">AQ</span>
+        <span>AI QUEST <small>ことばの森</small></span>
+      </div>
+      <div class="topbar-right">
+        <span class="offline-label"><i aria-hidden="true"></i> オフラインで遊べます</span>
+        <button class="quiet-button" id="references-button" type="button">参考文献・技術補足</button>
+        <button class="home-button" id="home-button" type="button" hidden>⌂ ホームへ</button>
+      </div>
+    </header>
+    <main id="app" tabindex="-1"></main>
+    <footer class="site-footer">
+      <span>AI QUEST <span aria-hidden="true">·</span> 文化祭 AI 学習アドベンチャー</span>
+      <span>この展示は仕組みを学ぶシミュレーションです。実際のAIへの通信は行いません。</span>
+    </footer>
+  </div>
+
+  <dialog id="references-dialog" aria-labelledby="references-title">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">LIBRARY / SOURCES</p>
+        <h2 id="references-title">参考文献・技術的な補足</h2>
+      </div>
+      <button class="icon-button" id="close-references" type="button" aria-label="閉じる">×</button>
+    </div>
+    <p class="scope-note">会話AI編はGPT-3（2020）の自己回帰型言語モデル、強化学習AI編は表形式Q-learning、画像生成AI編はStable Diffusion v1系、自動運転AI編は複数センサーを組み合わせる方式を参考にしています。いずれも特定技術の教材例で、すべてのAIや自動運転車に同じ構成が当てはまるわけではありません。</p>
+    <ol class="reference-list">
+      <li>
+        <h3>Language Models are Few-Shot Learners</h3>
+        <p class="reference-authors">Tom B. Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, Jared Kaplan, Prafulla Dhariwal, Arvind Neelakantan, Pranav Shyam, Girish Sastry, Amanda Askell, Sandhini Agarwal, Ariel Herbert-Voss, Gretchen Krueger, Tom Henighan, Rewon Child, Aditya Ramesh, Daniel Ziegler, Jeffrey Wu, Clemens Winter, Christopher Hesse, Mark Chen, Eric Sigler, Mateusz Litwin, Scott Gray, Benjamin Chess, Jack Clark, Christopher Berner, Sam McCandlish, Alec Radford, Ilya Sutskever, Dario Amodei</p>
+        <p>2020 · GPT-3を自己回帰型言語モデルとして説明。事前学習とテキストによるタスク提示の説明に対応。</p>
+        <a href="https://arxiv.org/abs/2005.14165" target="_blank" rel="noreferrer">https://arxiv.org/abs/2005.14165</a>
+      </li>
+      <li>
+        <h3>Language Models are Unsupervised Multitask Learners</h3>
+        <p class="reference-authors">Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, Ilya Sutskever</p>
+        <p>2019 · GPT-2の言語モデルとBPE（文字と単語の中間的な分割方式）の背景説明に対応。GPT-3の実際の日本語トークン分割例を示す資料としては使っていません。</p>
+        <a href="https://cdn.openai.com/better-language-models/language-models.pdf" target="_blank" rel="noreferrer">https://cdn.openai.com/better-language-models/language-models.pdf</a>
+      </li>
+      <li>
+        <h3>Attention Is All You Need</h3>
+        <p class="reference-authors">Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Lukasz Kaiser, Illia Polosukhin</p>
+        <p>2017 · Transformerの原著論文。エンコーダー・デコーダー構成の論文として参照し、GPT-3の構造との違いを確認するために使用。</p>
+        <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noreferrer">https://arxiv.org/abs/1706.03762</a>
+      </li>
+      <li>
+        <h3>Training language models to follow instructions with human feedback</h3>
+        <p class="reference-authors">Long Ouyang, Jeff Wu, Xu Jiang, Diogo Almeida, Carroll L. Wainwright, Pamela Mishkin, Chong Zhang, Sandhini Agarwal, Katarina Slama, Alex Ray, John Schulman, Jacob Hilton, Fraser Kelton, Luke Miller, Maddie Simens, Amanda Askell, Peter Welinder, Paul Christiano, Jan Leike, Ryan Lowe</p>
+        <p>2022 · GPT-3を、人が書いた回答例による教師あり微調整、人の比較評価を使う報酬モデル、PPOによる微調整で調整したInstructGPTの説明に対応。</p>
+        <a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noreferrer">https://arxiv.org/abs/2203.02155</a>
+      </li>
+      <li>
+        <h3>Aligning language models to follow instructions</h3>
+        <p class="reference-authors">OpenAI · 2022</p>
+        <p>InstructGPTの三段階の学習方法を図とともに解説。上記論文と照らし合わせるための公式解説に対応。</p>
+        <a href="https://openai.com/index/instruction-following/" target="_blank" rel="noreferrer">https://openai.com/index/instruction-following/</a>
+      </li>
+      <li>
+        <h3>Q-learning</h3>
+        <p class="reference-authors">Christopher J. C. H. Watkins, Peter Dayan · 1992</p>
+        <p>状態と行動ごとのQ値を、受け取った報酬と次状態の最大Q値から更新する表形式Q-learningの技術的根拠。</p>
+        <a href="https://www.gatsby.ucl.ac.uk/~dayan/papers/cjch.pdf" target="_blank" rel="noreferrer">https://www.gatsby.ucl.ac.uk/~dayan/papers/cjch.pdf</a>
+      </li>
+      <li>
+        <h3>Reinforcement Learning: An Introduction, Second Edition</h3>
+        <p class="reference-authors">Richard S. Sutton, Andrew G. Barto · 2018</p>
+        <p>状態・行動・報酬・方策、ε-greedyによる探索と活用、Q-learningの学習手順の説明に対応。</p>
+        <a href="http://incompleteideas.net/book/RLbook2020.pdf" target="_blank" rel="noreferrer">http://incompleteideas.net/book/RLbook2020.pdf</a>
+      </li>
+      <li>
+        <h3>High-Resolution Image Synthesis with Latent Diffusion Models</h3>
+        <p class="reference-authors">Robin Rombach, Andreas Blattmann, Dominik Lorenz, Patrick Esser, Björn Ommer · 2022</p>
+        <p>潜在空間で拡散処理を行い、クロスアテンションを通じてテキストなどの条件を利用するLatent Diffusion Modelの技術的根拠。工程5・7・8・9に対応。</p>
+        <a href="https://arxiv.org/abs/2112.10752" target="_blank" rel="noreferrer">https://arxiv.org/abs/2112.10752</a>
+      </li>
+      <li>
+        <h3>Learning Transferable Visual Models From Natural Language Supervision</h3>
+        <p class="reference-authors">Alec Radford et al. · 2021</p>
+        <p>Stable Diffusion v1で利用されるCLIPテキストエンコーダーの背景。文章をトークン化し、生成条件として使う数値表現へ変換する説明に対応。</p>
+        <a href="https://arxiv.org/abs/2103.00020" target="_blank" rel="noreferrer">https://arxiv.org/abs/2103.00020</a>
+      </li>
+      <li><h3>Waymo Driver</h3><p class="reference-authors">Waymo · 公式技術資料 · 2026年11月9日確認</p><p>カメラ、LiDAR、レーダーなどを利用するWaymo Driverの周辺認識と自動運転システムの説明に対応。</p><a href="https://waymo.com/waymo-driver/" target="_blank" rel="noreferrer">https://waymo.com/waymo-driver/</a></li>
+      <li><h3>SAE Levels of Driving Automation</h3><p class="reference-authors">SAE International · J3016 · 2026年11月9日確認</p><p>レベル0〜5、特に継続的な人の監視が必要なレベル2と、定められた条件内で人の運転を必要としないレベル4の区別に対応。</p><a href="https://saemobilus.sae.org/standards/recommended-practices" target="_blank" rel="noreferrer">https://saemobilus.sae.org/standards/recommended-practices</a></li>
+      <li><h3>Autonomous Vehicles</h3><p class="reference-authors">NVIDIA · 公式技術解説 · 2026年11月9日確認</p><p>自動運転における認識、位置推定、予測、経路計画、車両制御の全体像を確認する資料。</p><a href="https://www.nvidia.com/en-us/glossary/autonomous-vehicles/" target="_blank" rel="noreferrer">https://www.nvidia.com/en-us/glossary/autonomous-vehicles/</a></li>
+      <li><h3>永平寺町におけるレベル4自動運転移動サービス</h3><p class="reference-authors">国土交通省 · 2023</p><p>限定された走行環境条件の下で運行する、日本のレベル4自動運転サービス事例に対応。</p><a href="https://www.mlit.go.jp/report/press/jidosha07_hh_000448.html" target="_blank" rel="noreferrer">https://www.mlit.go.jp/report/press/jidosha07_hh_000448.html</a></li>
+      <li><h3>自動運転関連情報</h3><p class="reference-authors">警察庁 · 2026年11月9日確認</p><p>日本の自動運転に関する制度・交通ルール上の位置づけを確認する資料。</p><a href="https://www.npa.go.jp/english/bureau/traffic/selfdriving.html" target="_blank" rel="noreferrer">https://www.npa.go.jp/english/bureau/traffic/selfdriving.html</a></li>
+    </ol>
+    <div class="note-box"><strong>教材の模式表現について</strong><p>会話AI編の数値・Attention等は模式例です。強化学習AI編は6×4環境で実際にQ値を更新します。画像生成AI編の途中段階、自動運転AI編の検出枠・予測経路・危険度などは説明用です。実際のモデル出力や実車の運転判断ではありません。</p></div>
+    <p class="offline-footnote">文献の書誌情報と要約はこの画面に含まれているためオフラインでも読めます。リンク先を開く場合だけインターネット接続が必要です。</p>
+  </dialog>
+  <script src="js/content.js"></script>
+  <script src="js/reinforcement.js"></script>
+  <script src="js/image-generation.js"></script>
+  <script src="js/driving.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
