@@ -7,12 +7,98 @@
   const roadmap = window.AIQuestContent.roadmap;
   const material = window.AIQuestContent;
   const chat = { user: material.dialogue.question, assistant: material.dialogue.answer, followupUser: material.dialogue.followupQuestion, followupAssistant: material.dialogue.followupAnswer };
-  const state = { screen: "home", theme: "conversation", homeTopic: "conversation", step: 0, battleAnswered: false, battleCorrect: false, battleChoice: -1, bossIndex: 0, bossScore: 0, bossAnswered: false, bossChoice: -1, skippedBoss: false, attention: "", continuation: "", ranking: "", tokenIndex: -1, generatedCount: 0 };
+  const state = { screen: "home", theme: "conversation", homeTopic: "conversation", step: 0, battleAnswered: false, battleCorrect: false, battleChoice: -1, battleOrder: [], bossIndex: 0, bossScore: 0, bossAnswered: false, bossChoice: -1, bossOrder: [], skippedBoss: false, attention: "", continuation: "", ranking: "", tokenIndex: -1, generatedCount: 0 };
   let rlController;
   let imageController;
   let drivingController;
+  let phaseTimer = null;
+  let phaseSwapTimer = null;
+  let phaseOpenTimer = null;
 
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const shuffleChoices = (length) => {
+    const order = Array.from({ length }, (_, index) => index);
+    for (let index = order.length - 1; index > 0; index -= 1) {
+      const target = Math.floor(Math.random() * (index + 1));
+      [order[index], order[target]] = [order[target], order[index]];
+    }
+    return order;
+  };
+  const hintBox = (hint) => `<details class="battle-hint"><summary>ヒントを見る</summary><p>${escapeHtml(hint)}</p></details>`;
+  const showBattleReview = ({ correct, selected, answer, explanation, buttonText = "OK・次へ", onContinue }) => {
+    document.querySelector(".battle-review-overlay")?.remove();
+    document.querySelector(".battle-feedback")?.remove();
+    const overlay = document.createElement("div");
+    overlay.className = `battle-review-overlay ${correct ? "review-correct" : "review-wrong"}`;
+    overlay.innerHTML = `<section class="battle-review-panel" role="dialog" aria-modal="true" aria-labelledby="battle-review-title"><p class="eyebrow">BATTLE RESULT</p><h2 id="battle-review-title">${correct ? "正解！" : "おしい！"}</h2><div class="review-answer-grid"><p><small>選んだ答え</small><strong>${escapeHtml(selected)}</strong></p>${correct ? "" : `<p><small>正しい答え</small><strong>${escapeHtml(answer)}</strong></p>`}</div><p class="review-explanation">${escapeHtml(explanation)}</p><button class="primary-button" type="button">${escapeHtml(buttonText)} →</button></section>`;
+    document.querySelector(".combat-layout")?.append(overlay);
+    requestAnimationFrame(() => overlay.classList.add("is-visible"));
+    const button = overlay.querySelector("button");
+    button.addEventListener("click", onContinue);
+    button.focus();
+  };
+  const showBossReview = ({ score, questions, buttonText = "クエスト結果へ", onContinue }) => {
+    document.querySelector(".battle-review-overlay")?.remove();
+    const outcome = score === 3 ? "完全勝利！" : score === 2 ? "勝利！" : "戦いを振り返ろう";
+    const overlay = document.createElement("div");
+    overlay.className = "battle-review-overlay boss-review-overlay";
+    overlay.innerHTML = `<section class="battle-review-panel boss-review-panel" role="dialog" aria-modal="true" aria-labelledby="boss-review-title"><p class="eyebrow">FINAL BATTLE RESULT</p><h2 id="boss-review-title">${outcome}</h2><p class="boss-review-score">${score} / 3 問正解</p><ol>${questions.map((q, index) => `<li><span>${index + 1}</span><div><strong>${escapeHtml(q.choices[q.answer])}</strong><p>${escapeHtml(q.explanation)}</p></div></li>`).join("")}</ol><button class="primary-button" type="button">${escapeHtml(buttonText)} →</button></section>`;
+    document.querySelector(".combat-layout")?.append(overlay);
+    requestAnimationFrame(() => overlay.classList.add("is-visible"));
+    const button = overlay.querySelector("button");
+    button.addEventListener("click", onContinue);
+    button.focus();
+  };
+  const arrangeChoices = (selector, attribute, order, relabel = false) => {
+    const buttons = order.map((choiceIndex) => document.querySelector(`${selector}[${attribute}="${choiceIndex}"]`)).filter(Boolean);
+    const parent = buttons[0]?.parentElement;
+    const current = parent ? [...parent.querySelectorAll(selector)] : [];
+    if (parent && buttons.some((button, position) => current[position] !== button)) buttons.forEach((button) => parent.append(button));
+    buttons.forEach((button, position) => {
+      if (relabel) {
+        const label = String.fromCharCode(65 + position);
+        const badge = button.querySelector("span");
+        if (badge && badge.textContent !== label) badge.textContent = label;
+      }
+    });
+  };
+  const clearBattlePhase = () => {
+    if (phaseTimer) clearTimeout(phaseTimer);
+    if (phaseSwapTimer) clearTimeout(phaseSwapTimer);
+    if (phaseOpenTimer) clearTimeout(phaseOpenTimer);
+    phaseTimer = null;
+    phaseSwapTimer = null;
+    phaseOpenTimer = null;
+    document.querySelector(".battle-phase-transition")?.remove();
+    document.body.classList.remove("phase-transition-mode");
+  };
+  const showBattlePhase = ({ boss = false, stage = "", enemy = "敵が現れた！" }, next) => {
+    clearBattlePhase();
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const overlay = document.createElement("section");
+    overlay.className = `battle-phase-transition ${boss ? "is-boss" : "is-mini"}`;
+    overlay.tabIndex = -1;
+    overlay.setAttribute("aria-live", "assertive");
+    overlay.setAttribute("aria-label", `${boss ? "ボス戦" : "ミニバトル"}へ移ります`);
+    overlay.innerHTML = `<div class="phase-door phase-door-left" aria-hidden="true"></div><div class="phase-door phase-door-right" aria-hidden="true"></div><div class="phase-speed-lines" aria-hidden="true"></div><div class="phase-center"><div class="phase-emblem" aria-hidden="true">${boss ? "♛" : "⚔"}</div><p>${boss ? "FINAL BATTLE" : "BATTLE PHASE"}</p><h1>${boss ? "最終決戦が始まる！" : enemy}</h1><span>${stage}</span></div></section>`;
+    document.body.classList.add("phase-transition-mode");
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add("is-closing"));
+    overlay.focus({ preventScroll: true });
+    phaseSwapTimer = setTimeout(() => {
+      phaseSwapTimer = null;
+      overlay.classList.add("is-sealed");
+      next();
+    }, reducedMotion ? 60 : 950);
+    phaseOpenTimer = setTimeout(() => {
+      phaseOpenTimer = null;
+      overlay.classList.add("is-opening");
+    }, reducedMotion ? 160 : 1750);
+    phaseTimer = setTimeout(() => {
+      clearBattlePhase();
+      app.focus({ preventScroll: true });
+    }, reducedMotion ? 320 : 2800);
+  };
   const setScreen = (screen) => {
     state.screen = screen;
     document.body.classList.toggle("combat-mode", screen === "battle" || screen === "boss");
@@ -21,7 +107,8 @@
     app.focus({ preventScroll: true });
   };
   const reset = () => {
-    Object.assign(state, { screen: "home", theme: "conversation", homeTopic: "conversation", step: 0, battleAnswered: false, battleCorrect: false, battleChoice: -1, bossIndex: 0, bossScore: 0, bossAnswered: false, bossChoice: -1, skippedBoss: false, attention: "", continuation: "", ranking: "", tokenIndex: -1, generatedCount: 0 });
+    clearBattlePhase();
+    Object.assign(state, { screen: "home", theme: "conversation", homeTopic: "conversation", step: 0, battleAnswered: false, battleCorrect: false, battleChoice: -1, battleOrder: [], bossIndex: 0, bossScore: 0, bossAnswered: false, bossChoice: -1, bossOrder: [], skippedBoss: false, attention: "", continuation: "", ranking: "", tokenIndex: -1, generatedCount: 0 });
     rlController?.reset();
     imageController?.reset();
     drivingController?.reset();
@@ -64,8 +151,17 @@
     state.bossScore = 0;
     state.bossAnswered = false;
     state.bossChoice = -1;
+    state.bossOrder = shuffleChoices(material.bossQuestions[0].choices.length);
     state.skippedBoss = false;
-    setScreen("boss");
+    showBattlePhase({ boss: true, stage: "ことばの森 · 最深部" }, () => setScreen("boss"));
+  }
+
+  function startConversationBattle() {
+    state.battleAnswered = false;
+    state.battleCorrect = false;
+    state.battleChoice = -1;
+    state.battleOrder = shuffleChoices(material.skirmish.choices.length);
+    showBattlePhase({ stage: "ことばの森", enemy: "ことばスライムが現れた！" }, () => setScreen("battle"));
   }
 
   function renderHome() {
@@ -75,31 +171,31 @@
         <div class="home-copy">
           <p class="eyebrow">WELCOME, EXPLORER</p>
           <h1>AIのふしぎを、<br><em>冒険しながら</em>解き明かそう。</h1>
-          <p class="home-lead">森の案内人と一緒に、いつもの会話AIの裏側へ。<br>学んで、試して、最後はクイズでボスに挑戦！</p>
+          <p class="home-lead">AI QUESTは、普段使っているAIがどのように情報を受け取り、答えを出しているのかを、ゲーム感覚で学べる体験型教材です。</p>
           <div class="home-facts"><span>⌁ 工程を自由に見られる</span><span>◈ 戦闘はいつでもスキップ</span><span>▣ 通信・保存なし</span></div>
           <button class="primary-button start-button" id="start-quest">冒険をはじめる <span aria-hidden="true">→</span></button>
-          <p class="scope-caption">会話AIのしくみを、いつものチャットの流れから探検しよう。</p>
+          <p class="scope-caption">会話AI・強化学習AI・画像生成AI・自動運転AIの4つの世界を冒険しながら学ぼう。</p>
         </div>
-        <div class="home-art topic-conversation" role="img" aria-label="ことばの森のイメージ">
+        <div class="home-art topic-conversation" role="img" aria-label="会話AIの森のイメージ">
           <div class="stage-art-canvas">${stageArt("conversation")}</div>
-          <div class="art-label"><span class="tiny-label">THE FIRST QUEST</span><strong>ことばの森</strong><small>会話AIのしくみをたどる</small></div>
+          <div class="art-label"><span class="tiny-label">THE FIRST QUEST</span><strong>会話AIの森</strong><small>会話AIのしくみをたどる</small></div>
         </div>
         <div class="world-select">
-          <div class="section-heading"><div><p class="eyebrow">CHOOSE YOUR ADVENTURE</p><h2>冒険の行き先</h2></div><span class="world-progress">公開中 4 / 4</span></div>
+          <div class="section-heading"><div><p class="eyebrow">CHOOSE YOUR ADVENTURE</p><h2>冒険の行き先</h2></div><span class="world-guidance"><b>気になるテーマをひとつ選ぼう</b><small>体験時間の目安：約10分</small></span></div>
           <div class="world-map">
             <div class="map-trail" aria-hidden="true"></div>
             <div class="world-cards">
             <button class="world-card active-world map-conversation selected-world" data-topic="conversation" id="world-conversation" type="button">
-              <span class="world-icon conversation-icon" aria-hidden="true">〽</span><span class="world-meta">QUEST 01 <b>公開中</b></span><strong>ことばの森</strong><span class="world-subtitle">会話AIはどうやって返事を作る？</span><span class="world-enter">冒険へ進む <span aria-hidden="true">↗</span></span>
+              <span class="world-icon conversation-icon" aria-hidden="true">〽</span><span class="world-meta">QUEST 01 <b>公開中</b></span><strong>会話AIの森</strong><span class="world-subtitle">AIが質問の言葉を受け取り、返事を作る仕組みを学ぼう。</span><span class="world-enter">冒険へ進む <span aria-hidden="true">↗</span></span>
             </button>
-            <button class="world-card active-world map-reinforcement" data-topic="reinforcement" type="button" aria-label="試練のダンジョン、公開中">
-              <span class="world-icon reinforcement-icon" aria-hidden="true">⚔</span><span class="world-meta">QUEST 02 <b>公開中</b></span><strong>試練のダンジョン</strong><span class="world-subtitle">強化学習AIはどう攻略法を学ぶ？</span><span class="world-enter">冒険へ進む <span aria-hidden="true">↗</span></span>
+            <button class="world-card active-world map-reinforcement" data-topic="reinforcement" type="button" aria-label="AIの訓練場、公開中">
+              <span class="world-icon reinforcement-icon" aria-hidden="true">⚔</span><span class="world-meta">QUEST 02 <b>公開中</b></span><strong>AIの訓練場</strong><span class="world-subtitle">AIが何度も挑戦し、もらった点数を手がかりに行動を学ぶ仕組みを知ろう。</span><span class="world-enter">冒険へ進む <span aria-hidden="true">↗</span></span>
             </button>
-            <button class="world-card active-world map-image" data-topic="image" type="button" aria-label="画像生成の工房、公開中">
-              <span class="world-icon create-icon" aria-hidden="true">✳</span><span class="world-meta">QUEST 03 <b>公開中</b></span><strong>画像生成の工房</strong><span class="world-subtitle">AIは絵をどう生み出す？</span><span class="world-enter">冒険へ進む <span aria-hidden="true">↗</span></span>
+            <button class="world-card active-world map-image" data-topic="image" type="button" aria-label="画像生成AIのアトリエ、公開中">
+              <span class="world-icon create-icon" aria-hidden="true">✳</span><span class="world-meta">QUEST 03 <b>公開中</b></span><strong>画像生成AIのアトリエ</strong><span class="world-subtitle">入力した言葉を手がかりに、AIが画像を作る仕組みを学ぼう。</span><span class="world-enter">冒険へ進む <span aria-hidden="true">↗</span></span>
             </button>
-            <button class="world-card active-world map-driving" data-topic="driving" type="button" aria-label="未来の街道、公開中">
-              <span class="world-icon road-icon" aria-hidden="true">⌁</span><span class="world-meta">QUEST 04 <b>公開中</b></span><strong>未来の街道</strong><span class="world-subtitle">見て、考えて、安全に止まるまで</span><span class="world-enter">冒険へ進む <span aria-hidden="true">↗</span></span>
+            <button class="world-card active-world map-driving" data-topic="driving" type="button" aria-label="自動運転AIの街、公開中">
+              <span class="world-icon road-icon" aria-hidden="true">⌁</span><span class="world-meta">QUEST 04 <b>公開中</b></span><strong>自動運転AIの街</strong><span class="world-subtitle">AIが周りの様子を調べ、安全に走るための判断をする仕組みを学ぼう。</span><span class="world-enter">冒険へ進む <span aria-hidden="true">↗</span></span>
             </button>
             </div>
           </div>
@@ -112,14 +208,14 @@
       const title = document.querySelector(".art-label strong");
       const subtitle = document.querySelector(".art-label small");
       const eyebrow = document.querySelector(".art-label .tiny-label");
-      if (title) title.textContent = topic.title;
+      if (title) title.textContent = document.querySelector(`[data-topic="${id}"] > strong`).textContent;
       if (subtitle) subtitle.textContent = topic.active ? topic.subtitle : "このエリアは準備中です";
       if (eyebrow) eyebrow.textContent = topic.status.toUpperCase();
       const art = document.querySelector(".home-art");
       const canvas = document.querySelector(".stage-art-canvas");
       if (art && canvas) {
         art.className = `home-art topic-${id} art-switching`;
-        art.setAttribute("aria-label", `${topic.title}のイメージ`);
+        art.setAttribute("aria-label", `${title.textContent}のイメージ`);
         canvas.innerHTML = stageArt(id);
         requestAnimationFrame(() => art.classList.remove("art-switching"));
       }
@@ -137,10 +233,14 @@
       setScreen("lesson");
     };
     document.getElementById("start-quest").addEventListener("click", startSelectedQuest);
-    document.querySelectorAll(".world-card").forEach((card) => card.addEventListener("click", () => {
-      chooseTopic(card.dataset.topic);
-      if (material.topics.find((item) => item.id === card.dataset.topic)?.active) startSelectedQuest();
-    }));
+    document.querySelectorAll(".world-card").forEach((card) => {
+      card.addEventListener("pointerenter", () => chooseTopic(card.dataset.topic));
+      card.addEventListener("focus", () => chooseTopic(card.dataset.topic));
+      card.addEventListener("click", () => {
+        chooseTopic(card.dataset.topic);
+        if (material.topics.find((item) => item.id === card.dataset.topic)?.active) startSelectedQuest();
+      });
+    });
   }
 
   function renderLesson() {
@@ -156,18 +256,18 @@
       </section>`;
     document.querySelectorAll("[data-step]").forEach((button) => button.addEventListener("click", () => {
       const next = Number(button.dataset.step);
-      if (roadmap[next].kind === "battle") { state.battleAnswered = false; state.battleCorrect = false; state.battleChoice = -1; setScreen("battle"); }
+      if (roadmap[next].kind === "battle") startConversationBattle();
       else if (roadmap[next].kind === "boss") startConversationBoss();
       else { state.step = next; render(); }
     }));
     document.getElementById("open-references-inline").addEventListener("click", () => refDialog.showModal());
     document.getElementById("previous-step").addEventListener("click", () => {
       const previous = Math.max(0, state.step - 1);
-      if (roadmap[previous].kind === "battle") { state.battleAnswered = false; state.battleCorrect = false; state.battleChoice = -1; setScreen("battle"); }
+      if (roadmap[previous].kind === "battle") startConversationBattle();
       else { state.step = previous; render(); }
     });
     const nextButton = document.getElementById("next-step");
-    if (nextButton) nextButton.addEventListener("click", () => { state.step = Math.min(roadmap.length - 1, state.step + 1); if (roadmap[state.step].kind === "battle") { state.battleAnswered = false; state.battleCorrect = false; state.battleChoice = -1; setScreen("battle"); } else if (roadmap[state.step].kind === "boss") startConversationBoss(); else render(); });
+    if (nextButton) nextButton.addEventListener("click", () => { state.step = Math.min(roadmap.length - 1, state.step + 1); if (roadmap[state.step].kind === "battle") startConversationBattle(); else if (roadmap[state.step].kind === "boss") startConversationBoss(); else render(); });
     const bossButton = document.getElementById("go-boss");
     if (bossButton) bossButton.addEventListener("click", startConversationBoss);
     bindStepInteractions();
@@ -263,10 +363,13 @@
   function renderBattle() {
     const q = material.skirmish;
     const hp = state.battleAnswered && state.battleCorrect ? 0 : 1;
-    app.innerHTML = `<section class="encounter-screen"><div class="combat-top"><div class="brand" aria-label="AI QUEST"><span class="brand-mark">AQ</span><span>AI QUEST <small>MINI BATTLE</small></span></div><span class="encounter-count">寄り道バトル · 固定問題</span></div><div class="battle-arena"><div class="enemy-stage"><p class="battle-location">ことばの森 · ことばスライムが現れた</p><div class="enemy-glow"></div><div class="enemy-figure ${state.battleAnswered ? (state.battleCorrect ? "enemy-hit" : "enemy-dodge") : ""}" role="img" aria-label="大きなことばスライム"><span class="slime-eye eye-left"></span><span class="slime-eye eye-right"></span><span class="slime-mouth"></span><i class="slime-spark">✦</i></div><div class="enemy-name">ことばスライム</div><div class="hp-line"><span>ENEMY HP</span><b>${hp} / 1</b></div><div class="hp-track" role="meter" aria-label="ことばスライムのHP" aria-valuemin="0" aria-valuemax="1" aria-valuenow="${hp}"><span class="${state.battleCorrect ? "hp-damaged" : ""}" style="width:${hp * 100}%"></span></div><p class="battle-message" aria-live="polite">${state.battleAnswered ? (state.battleCorrect ? "ナイス！手がかりを見つけたね。" : `正解は「${escapeHtml(q.choices[q.answer])}」です。`) : `質問：「${escapeHtml(chat.user)}」`}</p></div><div class="battle-card"><p class="eyebrow">MINI BATTLE / 問題 1</p><h1>${escapeHtml(q.prompt)}</h1><p class="battle-instructions">チャットの質問を思い出して選ぼう。</p><div class="battle-choices" role="group" aria-label="答えを選ぶ">${q.choices.map((choice, i) => `<button type="button" data-battle-answer="${i}" ${state.battleAnswered ? "disabled" : ""} class="${state.battleAnswered && i === q.answer ? "correct-answer" : ""} ${state.battleAnswered && i === state.battleChoice && i !== q.answer ? "wrong-answer" : ""}">${escapeHtml(choice)}</button>`).join("")}</div>${state.battleAnswered ? `<div class="battle-feedback ${state.battleCorrect ? "feedback-good" : "feedback-review"}" aria-live="polite"><strong>${state.battleCorrect ? "スライムにヒット！" : "答えと理由を確認しよう"}</strong><span>${escapeHtml(q.explanation)}</span><button class="primary-button" id="return-lesson">学習を続ける <span aria-hidden="true">→</span></button></div>` : ""}</div></div><div class="combat-skip"><span>戦闘を飛ばしても学習の続きへ進めます</span><button class="skip-button" id="skip-battle" type="button">戦闘をスキップ</button></div></section>`;
+    app.innerHTML = `<section class="encounter-screen"><div class="combat-top"><div class="brand" aria-label="AI QUEST"><span class="brand-mark">AQ</span><span>AI QUEST <small>MINI BATTLE</small></span></div><span class="encounter-count">寄り道バトル · 固定問題</span></div><div class="battle-arena"><div class="enemy-stage"><p class="battle-location">ことばの森 · ことばスライムが現れた</p><div class="enemy-glow"></div><div class="enemy-figure ${state.battleAnswered ? (state.battleCorrect ? "enemy-hit" : "enemy-dodge") : ""}" role="img" aria-label="大きなことばスライム"><span class="slime-eye eye-left"></span><span class="slime-eye eye-right"></span><span class="slime-mouth"></span><i class="slime-spark">✦</i></div><div class="enemy-name">ことばスライム</div><div class="hp-line"><span>ENEMY HP</span><b>${hp} / 1</b></div><div class="hp-track" role="meter" aria-label="ことばスライムのHP" aria-valuemin="0" aria-valuemax="1" aria-valuenow="${hp}"><span class="${state.battleCorrect ? "hp-damaged" : ""}" style="width:${hp * 100}%"></span></div><p class="battle-message" aria-live="polite">${state.battleAnswered ? (state.battleCorrect ? "ナイス！手がかりを見つけたね。" : `正解は「${escapeHtml(q.choices[q.answer])}」です。`) : `質問：「${escapeHtml(chat.user)}」`}</p></div><div class="battle-card"><p class="eyebrow">MINI BATTLE / 問題 1</p><h1>${escapeHtml(q.prompt)}</h1><p class="battle-instructions">ミニバトル！ ここまで学んだAIの仕組みをクイズで確認しよう！ 正解してモンスターを倒そう！<br>チャットの質問を思い出して選ぼう。</p><div class="battle-choices" role="group" aria-label="答えを選ぶ">${q.choices.map((choice, i) => `<button type="button" data-battle-answer="${i}" ${state.battleAnswered ? "disabled" : ""} class="${state.battleAnswered && i === q.answer ? "correct-answer" : ""} ${state.battleAnswered && i === state.battleChoice && i !== q.answer ? "wrong-answer" : ""}">${escapeHtml(choice)}</button>`).join("")}</div>${state.battleAnswered ? `<div class="battle-feedback ${state.battleCorrect ? "feedback-good" : "feedback-review"}" aria-live="polite"><strong>${state.battleCorrect ? "スライムにヒット！" : "答えと理由を確認しよう"}</strong><span>${escapeHtml(q.explanation)}</span><button class="primary-button" id="return-lesson">学習を続ける <span aria-hidden="true">→</span></button></div>` : ""}</div></div><div class="combat-skip"><span>戦闘を飛ばしても学習の続きへ進めます</span><button class="skip-button" id="skip-battle" type="button">戦闘をスキップ</button></div></section>`;
     const encounter = app.firstElementChild;
     app.innerHTML = `<section class="quest-layout combat-layout">${roadmapAside(5, true)}<div class="combat-content-slot"></div></section>`;
     document.querySelector(".combat-content-slot").replaceWith(encounter);
+    if (!state.battleOrder.length) state.battleOrder = shuffleChoices(q.choices.length);
+    arrangeChoices("[data-battle-answer]", "data-battle-answer", state.battleOrder);
+    document.querySelector(".battle-card .battle-choices")?.insertAdjacentHTML("afterend", hintBox(q.hint));
     if (state.battleAnswered) encounter.insertAdjacentHTML("beforeend", `<div class="combat-result-flash ${state.battleCorrect ? "is-critical" : "is-miss"}" aria-live="assertive"><strong>${state.battleCorrect ? "正解！" : "おしい！"}</strong><span>${state.battleCorrect ? "CRITICAL!" : "MISS"}</span>${state.battleCorrect ? '<i></i><i></i><i></i><i></i><i></i>' : ""}</div>`);
     document.querySelectorAll("[data-battle-answer]").forEach((button) => button.addEventListener("click", () => {
       if (state.battleAnswered) return;
@@ -278,6 +381,7 @@
     document.getElementById("skip-battle").addEventListener("click", () => { state.step = 6; setScreen("lesson"); });
     const returnLesson = document.getElementById("return-lesson");
     if (returnLesson) returnLesson.addEventListener("click", () => { state.step = 6; setScreen("lesson"); });
+    if (state.battleAnswered) setTimeout(() => showBattleReview({ correct: state.battleCorrect, selected: q.choices[state.battleChoice], answer: q.choices[q.answer], explanation: q.explanation, buttonText: "OK・学習を続ける", onContinue: () => { state.step = 6; setScreen("lesson"); } }), 1020);
   }
 
   function renderBoss() {
@@ -288,6 +392,9 @@
     const bossScreen = app.firstElementChild;
     app.innerHTML = `<section class="quest-layout combat-layout">${roadmapAside(roadmap.length - 1, true)}<div class="combat-content-slot"></div></section>`;
     document.querySelector(".combat-content-slot").replaceWith(bossScreen);
+    if (!state.bossOrder.length) state.bossOrder = shuffleChoices(q.choices.length);
+    arrangeChoices("[data-boss-choice]", "data-boss-choice", state.bossOrder, true);
+    document.querySelector(".boss-question-panel .boss-options")?.insertAdjacentHTML("afterend", hintBox(q.hint));
     if (state.bossAnswered && !hit) bossScreen.querySelector(".boss-creature")?.classList.add("boss-dodge");
     if (hit) bossScreen.querySelector(".boss-hp-track span")?.classList.add("hp-damaged-step");
     if (state.bossAnswered) bossScreen.insertAdjacentHTML("beforeend", `<div class="combat-result-flash ${hit ? "is-critical" : "is-miss"}" aria-live="assertive"><strong>${hit ? "正解！" : "おしい！"}</strong><span>${hit ? "CRITICAL!" : "MISS"}</span>${hit ? '<i></i><i></i><i></i><i></i><i></i>' : ""}</div>`);
@@ -299,18 +406,26 @@
       renderBoss();
     }));
     const next = document.getElementById("next-boss-question");
-    if (next) next.addEventListener("click", () => {
-      if (state.bossIndex < 2) { state.bossIndex += 1; state.bossAnswered = false; state.bossChoice = -1; renderBoss(); }
-      else setScreen("result");
-    });
-    document.getElementById("skip-boss").addEventListener("click", () => { state.skippedBoss = true; setScreen("result"); });
+    if (next) next.addEventListener("click", () => advanceConversationBoss());
+    if (state.bossAnswered) setTimeout(advanceConversationBoss, 950);
+    document.getElementById("skip-boss").addEventListener("click", () => { state.skippedBoss = true; state.bossAnswered = false; setScreen("result"); });
+  }
+
+  function advanceConversationBoss() {
+    if (!state.bossAnswered || document.querySelector(".battle-review-overlay")) return;
+    if (state.bossIndex < 2) {
+      state.bossIndex += 1;
+      state.bossAnswered = false;
+      state.bossChoice = -1;
+      state.bossOrder = shuffleChoices(material.bossQuestions[state.bossIndex].choices.length);
+      renderBoss();
+    } else showBossReview({ score: state.bossScore, questions: material.bossQuestions, onContinue: () => setScreen("result") });
   }
 
   function renderResult() {
-    const questions = window.AIQuestContent.bossQuestions;
     const outcome = state.skippedBoss ? "ボス戦をスキップしました" : state.bossScore === 3 ? "完全勝利！" : state.bossScore === 2 ? "勝利！" : "敗北 — もう一度学べます";
     const sub = state.skippedBoss ? "勝敗はつけずに、会話AI編のまとめを見て冒険をしめくくろう。" : `${state.bossScore} / 3 問正解 · ${state.bossScore === 3 ? "学んだことをマスターしました。" : state.bossScore === 2 ? "大切なポイントをつかめています。" : "解説を読んで、気になった工程をもう一度見てみよう。"}`;
-    app.innerHTML = `<section class="result-screen"><div class="result-hero"><span class="result-rune">${state.skippedBoss ? "✦" : state.bossScore >= 2 ? "★" : "◇"}</span><p class="eyebrow">QUEST COMPLETE</p><h1>${outcome}</h1><p>${sub}</p></div><div class="result-summary"><div class="result-summary-head"><div><p class="eyebrow">WHAT YOU DISCOVERED</p><h2>ことばの森で学んだこと</h2></div><span class="score-seal">${state.skippedBoss ? "—" : `${state.bossScore}/3`}</span></div><ul class="takeaways"><li><span>01</span><p>GPT-3を題材に、文章の続きをトークン単位で予測する考え方を見ました。</p></li><li><span>02</span><p>会話の流れが、次に続くことばを考える手がかりになります。</p></li><li><span>03</span><p>InstructGPT研究では、人の回答例と比較評価を使った調整が行われました。</p></li></ul><details class="answer-review"><summary>3問の正答と解説を見る</summary><ol>${questions.map((q, i) => `<li><strong>${escapeHtml(q.choices[q.answer])}</strong><span>${escapeHtml(q.explanation)}</span></li>`).join("")}</ol></details><p class="result-caveat">この冒険は、特定の研究をもとにした学習用の模式表現です。会話AIの仕組みはモデルやサービスによって異なります。</p><div class="result-actions"><button class="primary-button" id="return-home-result">ホームへ戻る <span aria-hidden="true">⌂</span></button><button class="text-button" id="result-references">参考文献を見る</button></div></div></section>`;
+    app.innerHTML = `<section class="result-screen"><div class="result-hero"><span class="result-rune">${state.skippedBoss ? "✦" : state.bossScore >= 2 ? "★" : "◇"}</span><p class="eyebrow">QUEST COMPLETE</p><h1>${outcome}</h1><p>${sub}</p></div><div class="result-summary"><div class="result-summary-head"><div><p class="eyebrow">WHAT YOU DISCOVERED</p><h2>ことばの森で学んだこと</h2></div><span class="score-seal">${state.skippedBoss ? "—" : `${state.bossScore}/3`}</span></div><ul class="takeaways"><li><span>01</span><p>GPT-3を題材に、文章の続きをトークン単位で予測する考え方を見ました。</p></li><li><span>02</span><p>会話の流れが、次に続くことばを考える手がかりになります。</p></li><li><span>03</span><p>InstructGPT研究では、人の回答例と比較評価を使った調整が行われました。</p></li></ul><p class="result-caveat">この冒険は、特定の研究をもとにした学習用の模式表現です。会話AIの仕組みはモデルやサービスによって異なります。</p><div class="result-actions"><button class="primary-button" id="return-home-result">ホームへ戻る <span aria-hidden="true">⌂</span></button><button class="text-button" id="result-references">参考文献を見る</button></div></div></section>`;
     document.getElementById("return-home-result").addEventListener("click", reset);
     document.getElementById("result-references").addEventListener("click", () => refDialog.showModal());
   }
@@ -320,21 +435,39 @@
     navigate: setScreen,
     resetHome: reset,
     openReferences: () => refDialog.showModal(),
-    escapeHtml
+    escapeHtml,
+    transition: showBattlePhase,
+    shuffleChoices,
+    arrangeChoices,
+    hintBox
+    ,showBattleReview
+    ,showBossReview
   });
   imageController = window.AIQuestImage.create({
     app,
     navigate: setScreen,
     resetHome: reset,
     openReferences: () => refDialog.showModal(),
-    escapeHtml
+    escapeHtml,
+    transition: showBattlePhase,
+    shuffleChoices,
+    arrangeChoices,
+    hintBox
+    ,showBattleReview
+    ,showBossReview
   });
   drivingController = window.AIQuestDriving.create({
     app,
     navigate: setScreen,
     resetHome: reset,
     openReferences: () => refDialog.showModal(),
-    escapeHtml
+    escapeHtml,
+    transition: showBattlePhase,
+    shuffleChoices,
+    arrangeChoices,
+    hintBox
+    ,showBattleReview
+    ,showBossReview
   });
   render();
 })();

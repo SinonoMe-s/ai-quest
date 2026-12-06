@@ -4,15 +4,18 @@
   const content = window.AIQuestContent.driving;
 
   window.AIQuestDriving = {
-    create({ app, navigate, resetHome, openReferences, escapeHtml }) {
+    create({ app, navigate, resetHome, openReferences, escapeHtml, transition, shuffleChoices, arrangeChoices, hintBox, showBattleReview, showBossReview }) {
       let routeIndex = 0;
       let battleKind = "battle1";
       let battleAnswered = false;
       let battleChoice = -1;
+      let battleOrder = [];
       let bossIndex = 0;
       let bossScore = 0;
       let bossAnswered = false;
       let bossChoice = -1;
+      let bossOrder = [];
+      let bossOrderIndex = -1;
       let skippedBoss = false;
       let sensor = "camera";
       let segmentation = false;
@@ -26,8 +29,8 @@
 
       const stop = () => { playing = false; if (timer) clearTimeout(timer); timer = null; };
       function reset() {
-        stop(); routeIndex = 0; battleKind = "battle1"; battleAnswered = false; battleChoice = -1;
-        bossIndex = 0; bossScore = 0; bossAnswered = false; bossChoice = -1; skippedBoss = false;
+        stop(); routeIndex = 0; battleKind = "battle1"; battleAnswered = false; battleChoice = -1; battleOrder = [];
+        bossIndex = 0; bossScore = 0; bossAnswered = false; bossChoice = -1; bossOrder = []; bossOrderIndex = -1; skippedBoss = false;
         sensor = "camera"; segmentation = false; detected = false; fused = new Set(); behavior = ""; brake = 0; feedbackStep = 0;
       }
 
@@ -90,7 +93,7 @@
 
       function goRoute(index) {
         stop(); routeIndex = Math.max(0, Math.min(17, index)); const item = content.roadmap[routeIndex];
-        if (item.event === "battle1" || item.event === "battle2") { battleKind = item.event; battleAnswered = false; battleChoice = -1; navigate("battle"); }
+        if (item.event === "battle1" || item.event === "battle2") { battleKind = item.event; battleAnswered = false; battleChoice = -1; battleOrder = shuffleChoices((battleKind === "battle1" ? content.battleOne : content.battleTwo).choices.length); transition({ stage: "未来の街道", enemy: "ノイズコーンが現れた！" }, () => navigate("battle")); }
         else if (item.event === "boss") startBoss(); else navigate("lesson");
       }
 
@@ -123,13 +126,29 @@
       function renderBattle() {
         const q = battleKind === "battle1" ? content.battleOne : content.battleTwo;
         const correct = battleAnswered && battleChoice === q.answer; const hp = correct ? 0 : 1;
-        app.innerHTML = `<section class="quest-layout combat-layout drive-combat">${roadmap(true)}<section class="encounter-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>MINI BATTLE</small></span></div><span class="encounter-count">安全運転チェック</span></div><div class="battle-arena">${enemy(correct)}<div class="hp-line drive-hp"><span>ENEMY HP</span><b>${hp} / 1</b></div><div class="hp-track drive-hp"><span style="width:${hp*100}%"></span></div><div class="battle-card"><p class="eyebrow">${battleKind==="battle1"?"MINI BATTLE 1":"MINI BATTLE 2"}</p><h1>${escapeHtml(q.prompt)}</h1><div class="battle-choices">${q.choices.map((x,i)=>`<button data-drive-answer="${i}" ${battleAnswered?"disabled":""} class="${battleAnswered&&i===q.answer?"correct-answer":""} ${battleAnswered&&i===battleChoice&&i!==q.answer?"wrong-answer":""}">${escapeHtml(x)}</button>`).join("")}</div>${battleAnswered?`<div class="battle-feedback ${correct?"feedback-good":"feedback-review"}"><strong>${correct?"正解！安全ルートへ！":"おしい！解説を確認しよう"}</strong><span>${escapeHtml(q.explanation)}</span><button class="primary-button" id="drive-battle-next">次の工程へ →</button></div>`:""}</div></div><div class="combat-skip"><span>スキップしても次の工程へ進めます</span><button class="skip-button" id="drive-battle-skip">戦闘をスキップ</button></div>${battleAnswered?`<div class="combat-result-flash ${correct?"is-critical":"is-miss"}"><strong>${correct?"正解！":"おしい！"}</strong><span>${correct?"CRITICAL!":"MISS"}</span></div>`:""}</section></section>`;
+        app.innerHTML = `<section class="quest-layout combat-layout drive-combat">${roadmap(true)}<section class="encounter-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>MINI BATTLE</small></span></div><span class="encounter-count">安全運転チェック</span></div><div class="battle-arena">${enemy(correct)}<div class="hp-line drive-hp"><span>ENEMY HP</span><b>${hp} / 1</b></div><div class="hp-track drive-hp"><span style="width:${hp*100}%"></span></div><div class="battle-card"><p class="eyebrow">${battleKind==="battle1"?"MINI BATTLE 1":"MINI BATTLE 2"}</p><h1>${escapeHtml(q.prompt)}</h1><p class="battle-instructions">ミニバトル！ ここまで学んだAIの仕組みをクイズで確認しよう！ 正解してモンスターを倒そう！</p><div class="battle-choices">${q.choices.map((x,i)=>`<button data-drive-answer="${i}" ${battleAnswered?"disabled":""} class="${battleAnswered&&i===q.answer?"correct-answer":""} ${battleAnswered&&i===battleChoice&&i!==q.answer?"wrong-answer":""}">${escapeHtml(x)}</button>`).join("")}</div>${battleAnswered?`<div class="battle-feedback ${correct?"feedback-good":"feedback-review"}"><strong>${correct?"正解！安全ルートへ！":"おしい！解説を確認しよう"}</strong><span>${escapeHtml(q.explanation)}</span><button class="primary-button" id="drive-battle-next">次の工程へ →</button></div>`:""}</div></div><div class="combat-skip"><span>スキップしても次の工程へ進めます</span><button class="skip-button" id="drive-battle-skip">戦闘をスキップ</button></div>${battleAnswered?`<div class="combat-result-flash ${correct?"is-critical":"is-miss"}"><strong>${correct?"正解！":"おしい！"}</strong><span>${correct?"CRITICAL!":"MISS"}</span></div>`:""}</section></section>`;
         document.querySelectorAll("[data-drive-answer]").forEach(b=>b.addEventListener("click",()=>{battleChoice=Number(b.dataset.driveAnswer);battleAnswered=true;renderBattle();}));
-        const next=()=>goRoute(battleKind==="battle1"?8:13); document.getElementById("drive-battle-next")?.addEventListener("click",next); document.getElementById("drive-battle-skip").addEventListener("click",next);
+        const next=()=>goRoute(battleKind==="battle1"?8:13); document.getElementById("drive-battle-next")?.addEventListener("click",next); document.getElementById("drive-battle-skip").addEventListener("click",next); if(battleAnswered)setTimeout(()=>showBattleReview({correct,selected:q.choices[battleChoice],answer:q.choices[q.answer],explanation:q.explanation,buttonText:"OK・次の工程へ",onContinue:next}),1020);
       }
-      function startBoss(){routeIndex=17;bossIndex=0;bossScore=0;bossAnswered=false;bossChoice=-1;skippedBoss=false;navigate("boss");}
-      function renderBoss(){const q=content.bossQuestions[bossIndex];const hit=bossAnswered&&bossChoice===q.answer;const hp=3-bossScore;app.innerHTML=`<section class="quest-layout combat-layout drive-combat">${roadmap(true)}<section class="boss-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>FINAL BATTLE</small></span></div><span class="encounter-count">安全運転の試練 · 全3問</span></div><div class="boss-arena">${enemy(hit,true)}<div class="hp-line drive-hp"><span>BOSS HP</span><b>${hp} / 3</b></div><div class="hp-track drive-hp"><span style="width:${hp/3*100}%"></span></div><div class="boss-question-panel"><div class="boss-question-top"><p class="eyebrow">問題 ${bossIndex+1} / 3</p><div class="boss-progress"><span style="width:${(bossIndex+1)/3*100}%"></span></div></div><h1>${escapeHtml(q.prompt)}</h1><div class="boss-options">${q.choices.map((x,i)=>`<button data-drive-boss="${i}" ${bossAnswered?"disabled":""} class="${bossAnswered&&i===q.answer?"correct-answer":""} ${bossAnswered&&i===bossChoice&&i!==q.answer?"wrong-answer":""}"><span>${String.fromCharCode(65+i)}</span>${escapeHtml(x)}</button>`).join("")}</div>${bossAnswered?`<div class="boss-feedback ${hit?"feedback-good":"feedback-review"}"><strong>${hit?"正解！ゴーレムにヒット！":"おしい！正解を確認しよう"}</strong><span>${escapeHtml(q.explanation)}</span><button class="primary-button" id="drive-boss-next">${bossIndex===2?"結果を見る":"次の問題へ"} →</button></div>`:""}</div></div><div class="combat-skip"><span>スキップ時は勝敗を付けず、まとめへ進みます</span><button class="skip-button" id="drive-boss-skip">ボス戦をスキップ</button></div>${bossAnswered?`<div class="combat-result-flash ${hit?"is-critical":"is-miss"}"><strong>${hit?"正解！":"おしい！"}</strong><span>${hit?"CRITICAL!":"MISS"}</span></div>`:""}</section></section>`;document.querySelectorAll("[data-drive-boss]").forEach(b=>b.addEventListener("click",()=>{bossChoice=Number(b.dataset.driveBoss);bossAnswered=true;if(bossChoice===q.answer)bossScore++;renderBoss();}));document.getElementById("drive-boss-next")?.addEventListener("click",()=>{if(bossIndex<2){bossIndex++;bossAnswered=false;bossChoice=-1;renderBoss();}else navigate("result");});document.getElementById("drive-boss-skip").addEventListener("click",()=>{skippedBoss=true;navigate("result");});}
+      function startBoss(){routeIndex=17;bossIndex=0;bossScore=0;bossAnswered=false;bossChoice=-1;bossOrder=shuffleChoices(content.bossQuestions[0].choices.length);bossOrderIndex=0;skippedBoss=false;transition({boss:true,stage:"未来の街道 · 最終試験"},()=>navigate("boss"));}
+      function renderBoss(){const q=content.bossQuestions[bossIndex];const hit=bossAnswered&&bossChoice===q.answer;const hp=3-bossScore;app.innerHTML=`<section class="quest-layout combat-layout drive-combat">${roadmap(true)}<section class="boss-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>FINAL BATTLE</small></span></div><span class="encounter-count">安全運転の試練 · 全3問</span></div><div class="boss-arena">${enemy(hit,true)}<div class="hp-line drive-hp"><span>BOSS HP</span><b>${hp} / 3</b></div><div class="hp-track drive-hp"><span style="width:${hp/3*100}%"></span></div><div class="boss-question-panel"><div class="boss-question-top"><p class="eyebrow">問題 ${bossIndex+1} / 3</p><div class="boss-progress"><span style="width:${(bossIndex+1)/3*100}%"></span></div></div><h1>${escapeHtml(q.prompt)}</h1><div class="boss-options">${q.choices.map((x,i)=>`<button data-drive-boss="${i}" ${bossAnswered?"disabled":""} class="${bossAnswered&&i===q.answer?"correct-answer":""} ${bossAnswered&&i===bossChoice&&i!==q.answer?"wrong-answer":""}"><span>${String.fromCharCode(65+i)}</span>${escapeHtml(x)}</button>`).join("")}</div>${bossAnswered?`<div class="boss-feedback ${hit?"feedback-good":"feedback-review"}"><strong>${hit?"正解！ゴーレムにヒット！":"おしい！正解を確認しよう"}</strong><span>${escapeHtml(q.explanation)}</span><button class="primary-button" id="drive-boss-next">${bossIndex===2?"結果を見る":"次の問題へ"} →</button></div>`:""}</div></div><div class="combat-skip"><span>スキップ時は勝敗を付けず、まとめへ進みます</span><button class="skip-button" id="drive-boss-skip">ボス戦をスキップ</button></div>${bossAnswered?`<div class="combat-result-flash ${hit?"is-critical":"is-miss"}"><strong>${hit?"正解！":"おしい！"}</strong><span>${hit?"CRITICAL!":"MISS"}</span></div>`:""}</section></section>`;document.querySelectorAll("[data-drive-boss]").forEach(b=>b.addEventListener("click",()=>{bossChoice=Number(b.dataset.driveBoss);bossAnswered=true;if(bossChoice===q.answer)bossScore++;renderBoss();}));document.getElementById("drive-boss-next")?.addEventListener("click",advanceBoss);document.getElementById("drive-boss-skip").addEventListener("click",()=>{skippedBoss=true;bossAnswered=false;navigate("result");});if(bossAnswered)setTimeout(advanceBoss,950);}
+      function advanceBoss(){if(!bossAnswered||document.querySelector(".battle-review-overlay"))return;if(bossIndex<2){bossIndex++;bossAnswered=false;bossChoice=-1;bossOrder=shuffleChoices(content.bossQuestions[bossIndex].choices.length);bossOrderIndex=bossIndex;renderBoss();}else showBossReview({score:bossScore,questions:content.bossQuestions,onContinue:()=>navigate("result")});}
       function renderResult(){const outcome=skippedBoss?"ボス戦をスキップしました":bossScore===3?"完全勝利！":bossScore===2?"勝利！":"敗北 — 学びは続く";app.innerHTML=`<section class="result-screen driving-result"><div class="result-hero"><span class="result-rune">⌁</span><p class="eyebrow">QUEST COMPLETE</p><h1>${outcome}</h1><p>${skippedBoss?"勝敗なしで自動運転AI編を振り返ります。":`${bossScore} / 3 問正解`}</p></div><div class="result-summary"><div class="result-summary-head"><div><p class="eyebrow">WHAT YOU DISCOVERED</p><h2>未来の街道で学んだこと</h2></div><span class="score-seal">${skippedBoss?"—":`${bossScore}/3`}</span></div><ul class="takeaways"><li><span>01</span><p>センサーで集めた情報から、人・信号・道路と自分の位置を整理します。</p></li><li><span>02</span><p>周りの動きを予測し、危険を評価して、安全な行動と軌道を計画します。</p></li><li><span>03</span><p>車両制御が計画をブレーキなどの操作へ変え、周囲を見直して再計画します。</p></li></ul><details class="answer-review"><summary>3問の正答と解説を見る</summary><ol>${content.bossQuestions.map(q=>`<li><strong>${escapeHtml(q.choices[q.answer])}</strong><span>${escapeHtml(q.explanation)}</span></li>`).join("")}</ol></details><p class="result-caveat">複数センサー型システムを参考にした模式教材です。自動運転の構成や運行条件は車両・サービスごとに異なります。</p><div class="result-actions"><button class="primary-button" id="drive-home">ホームへ戻る ⌂</button><button class="text-button" id="drive-result-references">参考文献を見る</button></div></div></section>`;document.getElementById("drive-home").addEventListener("click",resetHome);document.getElementById("drive-result-references").addEventListener("click",openReferences);}
+      const battleEnhancer = new MutationObserver(() => {
+        if (app.querySelector("[data-drive-answer]")) {
+          const q = battleKind === "battle1" ? content.battleOne : content.battleTwo;
+          if (!battleOrder.length) battleOrder = shuffleChoices(q.choices.length);
+          arrangeChoices("[data-drive-answer]", "data-drive-answer", battleOrder);
+          if (!app.querySelector(".battle-card .battle-hint")) app.querySelector(".battle-card .battle-choices")?.insertAdjacentHTML("afterend", hintBox(q.hint));
+        }
+        if (app.querySelector("[data-drive-boss]")) {
+          const q = content.bossQuestions[bossIndex];
+          if (bossOrderIndex !== bossIndex || !bossOrder.length) { bossOrder = shuffleChoices(q.choices.length); bossOrderIndex = bossIndex; }
+          arrangeChoices("[data-drive-boss]", "data-drive-boss", bossOrder, true);
+          if (!app.querySelector(".boss-question-panel .battle-hint")) app.querySelector(".boss-question-panel .boss-options")?.insertAdjacentHTML("afterend", hintBox(q.hint));
+        }
+      });
+      battleEnhancer.observe(app, { childList: true, subtree: true });
       function render(screen){if(screen==="lesson")renderLesson();else if(screen==="battle")renderBattle();else if(screen==="boss")renderBoss();else if(screen==="result")renderResult();}
       return { reset, render };
     }

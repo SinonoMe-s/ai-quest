@@ -8,17 +8,20 @@
   const CAT_NIGHT = `${ASSET}white-cat-moonlight.png`;
 
   window.AIQuestImage = {
-    create({ app, navigate, resetHome, openReferences, escapeHtml }) {
+    create({ app, navigate, resetHome, openReferences, escapeHtml, transition, shuffleChoices, arrangeChoices, hintBox, showBattleReview, showBossReview }) {
       let routeIndex = 0;
       let battleKind = "battle1";
       let battleAnswered = false;
       let battleChoice = -1;
+      let battleOrder = [];
       let orderSelection = [];
       let orderAnswered = false;
+      let orderDisplayOrder = [];
       let bossIndex = 0;
       let bossScore = 0;
       let bossAnswered = false;
       let bossChoice = -1;
+      let bossOrder = [];
       let skippedBoss = false;
       let promptParts = new Set();
       let selectedSeed = "A";
@@ -40,12 +43,15 @@
         battleKind = "battle1";
         battleAnswered = false;
         battleChoice = -1;
+        battleOrder = [];
         orderSelection = [];
         orderAnswered = false;
+        orderDisplayOrder = [];
         bossIndex = 0;
         bossScore = 0;
         bossAnswered = false;
         bossChoice = -1;
+        bossOrder = [];
         skippedBoss = false;
         promptParts = new Set();
         selectedSeed = "A";
@@ -98,7 +104,10 @@
           battleChoice = -1;
           orderSelection = [];
           orderAnswered = false;
-          navigate("battle");
+          if (battleKind === "battle1") battleOrder = shuffleChoices(content.battleOne.choices.length);
+          else orderDisplayOrder = shuffleChoices(content.orderSteps.length);
+          const enemy = battleKind === "battle1" ? "ノイズゴーストが現れた！" : "まぜこぜミミックが現れた！";
+          transition({ stage: "画像生成の工房", enemy }, () => navigate("battle"));
         } else if (item.event === "boss") {
           startBoss();
         } else navigate("lesson");
@@ -143,22 +152,29 @@
       function renderBattleOne() {
         const q = content.battleOne;
         const correct = battleAnswered && battleChoice === q.answer;
-        app.innerHTML = `<section class="quest-layout combat-layout image-combat">${roadmap(true)}<section class="encounter-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>MINI BATTLE</small></span></div><span class="encounter-count">プロンプトの作り方 · 固定問題</span></div><div class="battle-arena image-battle-stack">${battleEnemy(correct, "ノイズゴースト")}<div class="battle-card"><p class="eyebrow">MINI BATTLE 1</p><h1>${q.prompt}</h1><div class="battle-choices">${q.choices.map((choice, i) => `<button data-image-answer="${i}" ${battleAnswered ? "disabled" : ""} class="${battleAnswered && i === q.answer ? "correct-answer" : ""} ${battleAnswered && i === battleChoice && i !== q.answer ? "wrong-answer" : ""}">${choice}</button>`).join("")}</div>${battleAnswered ? `<div class="battle-feedback ${correct ? "feedback-good" : "feedback-review"}"><strong>${correct ? "正解！" : "おしい！正解を確認しよう"}</strong><span>${q.explanation}</span><button class="primary-button" id="image-battle-next">工程6へ進む →</button></div>` : ""}</div></div><div class="combat-skip"><span>スキップしても次の工程へ進めます</span><button class="skip-button" id="image-battle-skip">戦闘をスキップ</button></div>${battleAnswered ? `<div class="combat-result-flash ${correct ? "is-critical" : "is-miss"}"><strong>${correct ? "正解！" : "おしい！"}</strong><span>${correct ? "CRITICAL!" : "MISS"}</span></div>` : ""}</section></section>`;
+        app.innerHTML = `<section class="quest-layout combat-layout image-combat">${roadmap(true)}<section class="encounter-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>MINI BATTLE</small></span></div><span class="encounter-count">プロンプトの作り方 · 固定問題</span></div><div class="battle-arena image-battle-stack">${battleEnemy(correct, "ノイズゴースト")}<div class="battle-card"><p class="eyebrow">MINI BATTLE 1</p><h1>${q.prompt}</h1><p class="battle-instructions">ミニバトル！ ここまで学んだAIの仕組みをクイズで確認しよう！ 正解してモンスターを倒そう！</p><div class="battle-choices">${q.choices.map((choice, i) => `<button data-image-answer="${i}" ${battleAnswered ? "disabled" : ""} class="${battleAnswered && i === q.answer ? "correct-answer" : ""} ${battleAnswered && i === battleChoice && i !== q.answer ? "wrong-answer" : ""}">${choice}</button>`).join("")}</div>${battleAnswered ? `<div class="battle-feedback ${correct ? "feedback-good" : "feedback-review"}"><strong>${correct ? "正解！" : "おしい！正解を確認しよう"}</strong><span>${q.explanation}</span><button class="primary-button" id="image-battle-next">工程6へ進む →</button></div>` : ""}</div></div><div class="combat-skip"><span>スキップしても次の工程へ進めます</span><button class="skip-button" id="image-battle-skip">戦闘をスキップ</button></div>${battleAnswered ? `<div class="combat-result-flash ${correct ? "is-critical" : "is-miss"}"><strong>${correct ? "正解！" : "おしい！"}</strong><span>${correct ? "CRITICAL!" : "MISS"}</span></div>` : ""}</section></section>`;
+        if (!battleOrder.length) battleOrder = shuffleChoices(q.choices.length);
+        arrangeChoices("[data-image-answer]", "data-image-answer", battleOrder);
+        document.querySelector(".battle-card .battle-choices")?.insertAdjacentHTML("afterend", hintBox(q.hint));
         document.querySelectorAll("[data-image-answer]").forEach((button) => button.addEventListener("click", () => { battleChoice = Number(button.dataset.imageAnswer); battleAnswered = true; renderBattleOne(); }));
         const next = () => goRoute(6);
         document.getElementById("image-battle-next")?.addEventListener("click", next);
         document.getElementById("image-battle-skip").addEventListener("click", next);
+        if (battleAnswered) setTimeout(() => showBattleReview({ correct, selected: q.choices[battleChoice], answer: q.choices[q.answer], explanation: q.explanation, buttonText: "OK・工程6へ", onContinue: next }), 1020);
       }
 
       function renderBattleTwo() {
-        const displayOrder = [2, 0, 3, 1];
+        if (!orderDisplayOrder.length) orderDisplayOrder = shuffleChoices(content.orderSteps.length);
+        const displayOrder = orderDisplayOrder;
         const correct = orderAnswered && orderSelection.every((value, index) => value === index);
-        app.innerHTML = `<section class="quest-layout combat-layout image-combat">${roadmap(true)}<section class="encounter-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>ORDER BATTLE</small></span></div><span class="encounter-count">生成工程の順番 · 4手</span></div><div class="battle-arena image-battle-stack">${battleEnemy(correct, "まぜこぜミミック")}<div class="battle-card"><p class="eyebrow">MINI BATTLE 2</p><h1>画像ができるまでを、最初から順番に選ぼう。</h1><div class="order-slots">${[0,1,2,3].map((i) => `<span>${i + 1}. ${orderSelection[i] === undefined ? "未選択" : content.orderSteps[orderSelection[i]]}</span>`).join("")}</div><div class="battle-choices order-choices">${displayOrder.map((i) => `<button data-order-choice="${i}" ${orderAnswered || orderSelection.includes(i) ? "disabled" : ""}>${content.orderSteps[i]}</button>`).join("")}</div>${orderSelection.length && !orderAnswered ? '<button class="text-button" id="order-reset">選び直す</button>' : ""}${orderAnswered ? `<div class="battle-feedback ${correct ? "feedback-good" : "feedback-review"}"><strong>${correct ? "正解！順番どおり！" : "おしい！正しい順番を確認しよう"}</strong><span>文章をAI用の数字にする → 最初のノイズを用意する → 言葉を手がかりに何度も直す → 人が見える画像へ戻す、の順です。</span><button class="primary-button" id="image-order-next">工程10へ進む →</button></div>` : ""}</div></div><div class="combat-skip"><span>順番を飛ばしても次の工程へ進めます</span><button class="skip-button" id="image-order-skip">戦闘をスキップ</button></div>${orderAnswered ? `<div class="combat-result-flash ${correct ? "is-critical" : "is-miss"}"><strong>${correct ? "正解！" : "おしい！"}</strong><span>${correct ? "CRITICAL!" : "MISS"}</span></div>` : ""}</section></section>`;
+        app.innerHTML = `<section class="quest-layout combat-layout image-combat">${roadmap(true)}<section class="encounter-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>ORDER BATTLE</small></span></div><span class="encounter-count">生成工程の順番 · 4手</span></div><div class="battle-arena image-battle-stack">${battleEnemy(correct, "まぜこぜミミック")}<div class="battle-card"><p class="eyebrow">MINI BATTLE 2</p><h1>画像ができるまでを、最初から順番に選ぼう。</h1><p class="battle-instructions">ミニバトル！ ここまで学んだAIの仕組みをクイズで確認しよう！ 正解してモンスターを倒そう！</p><div class="order-slots">${[0,1,2,3].map((i) => `<span>${i + 1}. ${orderSelection[i] === undefined ? "未選択" : content.orderSteps[orderSelection[i]]}</span>`).join("")}</div><div class="battle-choices order-choices">${displayOrder.map((i) => `<button data-order-choice="${i}" ${orderAnswered || orderSelection.includes(i) ? "disabled" : ""}>${content.orderSteps[i]}</button>`).join("")}</div>${orderSelection.length && !orderAnswered ? '<button class="text-button" id="order-reset">選び直す</button>' : ""}${orderAnswered ? `<div class="battle-feedback ${correct ? "feedback-good" : "feedback-review"}"><strong>${correct ? "正解！順番どおり！" : "おしい！正しい順番を確認しよう"}</strong><span>文章をAI用の数字にする → 最初のノイズを用意する → 言葉を手がかりに何度も直す → 人が見える画像へ戻す、の順です。</span><button class="primary-button" id="image-order-next">工程10へ進む →</button></div>` : ""}</div></div><div class="combat-skip"><span>順番を飛ばしても次の工程へ進めます</span><button class="skip-button" id="image-order-skip">戦闘をスキップ</button></div>${orderAnswered ? `<div class="combat-result-flash ${correct ? "is-critical" : "is-miss"}"><strong>${correct ? "正解！" : "おしい！"}</strong><span>${correct ? "CRITICAL!" : "MISS"}</span></div>` : ""}</section></section>`;
+        document.querySelector(".battle-card .order-choices")?.insertAdjacentHTML("afterend", hintBox("最初は『言葉をAIが扱える形にする』工程です。そのあと、ノイズから画像へ近づけます。"));
         document.querySelectorAll("[data-order-choice]").forEach((button) => button.addEventListener("click", () => { orderSelection.push(Number(button.dataset.orderChoice)); if (orderSelection.length === 4) orderAnswered = true; renderBattleTwo(); }));
         document.getElementById("order-reset")?.addEventListener("click", () => { orderSelection = []; renderBattleTwo(); });
         const next = () => goRoute(11);
         document.getElementById("image-order-next")?.addEventListener("click", next);
         document.getElementById("image-order-skip").addEventListener("click", next);
+        if (orderAnswered) setTimeout(() => showBattleReview({ correct, selected: orderSelection.map((value) => content.orderSteps[value]).join(" → "), answer: content.orderSteps.join(" → "), explanation: "文章をAI用の数字にする → 最初のノイズを用意する → 言葉を手がかりに何度も直す → 人が見える画像へ戻す、の順です。", buttonText: "OK・工程10へ", onContinue: next }), 1020);
       }
 
       function startBoss() {
@@ -167,8 +183,9 @@
         bossScore = 0;
         bossAnswered = false;
         bossChoice = -1;
+        bossOrder = shuffleChoices(content.bossQuestions[0].choices.length);
         skippedBoss = false;
-        navigate("boss");
+        transition({ boss: true, stage: "画像生成の工房 · 最上階" }, () => navigate("boss"));
       }
 
       function renderBoss() {
@@ -176,10 +193,15 @@
         const hit = bossAnswered && bossChoice === q.answer;
         const hp = 3 - bossScore;
         app.innerHTML = `<section class="quest-layout combat-layout image-combat">${roadmap(true)}<section class="boss-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>FINAL BATTLE</small></span></div><span class="encounter-count">完成した絵を守れ · 全3問</span></div><div class="boss-arena image-boss-stack"><div class="boss-visual image-boss-visual"><p class="battle-location">工房の最上階 · ノイズワイバーン</p><div class="noise-wyvern ${bossAnswered ? (hit ? "boss-hit" : "boss-dodge") : ""}"><span>✦</span><i></i><i></i></div><h2>ノイズワイバーン</h2><p>完成した白い猫の絵を守ろう</p><div class="hp-line"><span>BOSS HP</span><b>${hp} / 3</b></div><div class="hp-track boss-hp-track"><span style="width:${(hp / 3) * 100}%"></span></div></div><div class="boss-question-panel"><div class="boss-question-top"><p class="eyebrow">問題 ${bossIndex + 1} / 3</p><div class="boss-progress"><span style="width:${((bossIndex + 1) / 3) * 100}%"></span></div></div><h1>${q.prompt}</h1><div class="boss-options">${q.choices.map((choice, i) => `<button data-image-boss="${i}" ${bossAnswered ? "disabled" : ""} class="${bossAnswered && i === q.answer ? "correct-answer" : ""} ${bossAnswered && i === bossChoice && i !== q.answer ? "wrong-answer" : ""}"><span>${String.fromCharCode(65 + i)}</span>${choice}</button>`).join("")}</div>${bossAnswered ? `<div class="boss-feedback ${hit ? "feedback-good" : "feedback-review"}"><strong>${hit ? "正解！魔法がヒット！" : "おしい！正解を確認しよう"}</strong><span>${q.explanation}</span><button class="primary-button" id="image-boss-next">${bossIndex === 2 ? "結果を見る" : "次の問題へ"} →</button></div>` : ""}</div></div><div class="combat-skip"><span>スキップ時は勝敗を付けず、まとめへ進みます</span><button class="skip-button" id="image-boss-skip">ボス戦をスキップ</button></div>${bossAnswered ? `<div class="combat-result-flash ${hit ? "is-critical" : "is-miss"}"><strong>${hit ? "正解！" : "おしい！"}</strong><span>${hit ? "CRITICAL!" : "MISS"}</span></div>` : ""}</section></section>`;
+        if (!bossOrder.length) bossOrder = shuffleChoices(q.choices.length);
+        arrangeChoices("[data-image-boss]", "data-image-boss", bossOrder, true);
+        document.querySelector(".boss-question-panel .boss-options")?.insertAdjacentHTML("afterend", hintBox(q.hint));
         document.querySelectorAll("[data-image-boss]").forEach((button) => button.addEventListener("click", () => { bossChoice = Number(button.dataset.imageBoss); bossAnswered = true; if (bossChoice === q.answer) bossScore += 1; renderBoss(); }));
-        document.getElementById("image-boss-next")?.addEventListener("click", () => { if (bossIndex < 2) { bossIndex += 1; bossAnswered = false; bossChoice = -1; renderBoss(); } else navigate("result"); });
-        document.getElementById("image-boss-skip").addEventListener("click", () => { skippedBoss = true; navigate("result"); });
+        document.getElementById("image-boss-next")?.addEventListener("click", advanceBoss);
+        document.getElementById("image-boss-skip").addEventListener("click", () => { skippedBoss = true; bossAnswered = false; navigate("result"); });
+        if (bossAnswered) setTimeout(advanceBoss, 950);
       }
+      function advanceBoss() { if (!bossAnswered || document.querySelector(".battle-review-overlay")) return; if (bossIndex < 2) { bossIndex += 1; bossAnswered = false; bossChoice = -1; bossOrder = shuffleChoices(content.bossQuestions[bossIndex].choices.length); renderBoss(); } else showBossReview({ score: bossScore, questions: content.bossQuestions, onContinue: () => navigate("result") }); }
 
       function renderResult() {
         const outcome = skippedBoss ? "ボス戦をスキップしました" : bossScore === 3 ? "完全勝利！" : bossScore === 2 ? "勝利！" : "敗北 — 学びは続く";

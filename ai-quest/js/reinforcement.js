@@ -101,7 +101,7 @@
   }
 
   window.AIQuestRL = {
-    create({ app, navigate, resetHome, openReferences, escapeHtml }) {
+    create({ app, navigate, resetHome, openReferences, escapeHtml, transition, shuffleChoices, arrangeChoices, hintBox, showBattleReview, showBossReview }) {
       const content = window.AIQuestContent.reinforcement;
       let engine = createEngine();
       let step = 0;
@@ -116,10 +116,12 @@
       let afterMetrics = engine.evaluate(100);
       let battleAnswered = false;
       let battleChoice = -1;
+      let battleOrder = [];
       let bossIndex = 0;
       let bossScore = 0;
       let bossAnswered = false;
       let bossChoice = -1;
+      let bossOrder = [];
       let skippedBoss = false;
       let observer = { state: START, path: [START], steps: 0, total: 0, done: false, running: false, speed: 450, last: null };
       let observerTimer = null;
@@ -138,7 +140,11 @@
         stopObserver(); activeScreen = "home"; engine = createEngine(); step = 0; agentState = START; manualPath = [START]; manualDirection = ""; selectedTrapReward = -10;
         beforeMetrics = engine.evaluate(100); afterMetrics = beforeMetrics;
         resetObserver();
-        battleAnswered = false; battleChoice = -1; bossIndex = 0; bossScore = 0; bossAnswered = false; bossChoice = -1; skippedBoss = false;
+        battleAnswered = false; battleChoice = -1; battleOrder = []; bossIndex = 0; bossScore = 0; bossAnswered = false; bossChoice = -1; bossOrder = []; skippedBoss = false;
+      };
+      const startBattle = () => {
+        stopObserver(); battleAnswered = false; battleChoice = -1; battleOrder = shuffleChoices(content.battle.choices.length);
+        transition({ stage: "試練のダンジョン", enemy: "ごうけいミミックが現れた！" }, () => navigate("battle"));
       };
       const heading = (number, title, lead) => `<div class="stage-heading rl-heading"><div><p class="eyebrow">${String(number).padStart(2, "0")} / TRIAL & REWARD</p><h1>${title}</h1><p>${lead}</p></div></div>`;
       const roadmapEntries = () => [
@@ -266,12 +272,12 @@
           if (next !== 7) stopObserver();
           step = next; renderLesson();
         }));
-        document.querySelectorAll("[data-rl-event='battle']").forEach((button) => button.addEventListener("click", () => { stopObserver(); battleAnswered = false; battleChoice = -1; navigate("battle"); }));
+        document.querySelectorAll("[data-rl-event='battle']").forEach((button) => button.addEventListener("click", startBattle));
         document.getElementById("rl-references")?.addEventListener("click", openReferences);
         document.getElementById("rl-prev")?.addEventListener("click", () => { stopObserver(); step = Math.max(0, step - 1); renderLesson(); });
         document.getElementById("rl-next")?.addEventListener("click", () => {
           stopObserver();
-          if (step === 8) { battleAnswered = false; battleChoice = -1; navigate("battle"); return; }
+          if (step === 8) { startBattle(); return; }
           if (step >= 10) { startBoss(); return; }
           step += 1; renderLesson();
         });
@@ -320,14 +326,18 @@
         const q = content.battle;
         const correct = battleChoice === q.answer;
         const hp = battleAnswered && correct ? 0 : 1;
-        app.innerHTML = `<section class="quest-layout combat-layout rl-combat">${roadmap(true, 8)}<section class="encounter-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>ROUTE BATTLE</small></span></div><span class="encounter-count">寄り道バトル · 単純な報酬合計</span></div><div class="battle-arena"><div class="battle-card"><p class="eyebrow">MINI BATTLE</p><h1>${q.prompt}</h1><div class="route-choices">${q.choices.map((choice, i) => `<button data-rl-battle="${i}" ${battleAnswered ? "disabled" : ""} class="${battleAnswered && i === q.answer ? "correct-answer" : ""} ${battleAnswered && i === battleChoice && i !== q.answer ? "wrong-answer" : ""}">${choice}</button>`).join("")}</div>${battleAnswered ? `<div class="battle-feedback ${correct ? "feedback-good" : "feedback-review"}"><strong>${correct ? "正解！報酬計算の剣がヒット！" : "おしい！計算を確認しよう"}</strong><span>${q.explanation}</span><button class="primary-button" id="rl-battle-next">工程10へ進む →</button></div>` : ""}</div><div class="enemy-stage rl-enemy-stage"><p class="battle-location">計算の間 · ごうけいミミックが現れた</p><div class="mimic ${battleAnswered ? (correct ? "enemy-hit" : "enemy-dodge") : ""}" aria-label="宝箱の姿をしたミミック"><span>▣</span><i></i></div><div class="enemy-name">ごうけいミミック</div><div class="hp-line"><span>ENEMY HP</span><b>${hp} / 1</b></div><div class="hp-track"><span class="${correct ? "hp-damaged" : ""}" style="width:${hp * 100}%"></span></div></div></div><div class="combat-skip"><span>ここでは割引将来報酬やQ値ではなく、単純な合計を比べます</span><button class="skip-button" id="rl-battle-skip">戦闘をスキップ</button></div>${battleAnswered ? `<div class="combat-result-flash ${correct ? "is-critical" : "is-miss"}"><strong>${correct ? "正解！" : "おしい！"}</strong><span>${correct ? "CRITICAL!" : "MISS"}</span></div>` : ""}</section></section>`;
+        app.innerHTML = `<section class="quest-layout combat-layout rl-combat">${roadmap(true, 8)}<section class="encounter-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>ROUTE BATTLE</small></span></div><span class="encounter-count">寄り道バトル · 単純な報酬合計</span></div><div class="battle-arena"><div class="battle-card"><p class="eyebrow">MINI BATTLE</p><h1>${q.prompt}</h1><p class="battle-instructions">ミニバトル！ ここまで学んだAIの仕組みをクイズで確認しよう！ 正解してモンスターを倒そう！</p><div class="route-choices">${q.choices.map((choice, i) => `<button data-rl-battle="${i}" ${battleAnswered ? "disabled" : ""} class="${battleAnswered && i === q.answer ? "correct-answer" : ""} ${battleAnswered && i === battleChoice && i !== q.answer ? "wrong-answer" : ""}">${choice}</button>`).join("")}</div>${battleAnswered ? `<div class="battle-feedback ${correct ? "feedback-good" : "feedback-review"}"><strong>${correct ? "正解！報酬計算の剣がヒット！" : "おしい！計算を確認しよう"}</strong><span>${q.explanation}</span><button class="primary-button" id="rl-battle-next">工程10へ進む →</button></div>` : ""}</div><div class="enemy-stage rl-enemy-stage"><p class="battle-location">計算の間 · ごうけいミミックが現れた</p><div class="mimic ${battleAnswered ? (correct ? "enemy-hit" : "enemy-dodge") : ""}" aria-label="宝箱の姿をしたミミック"><span>▣</span><i></i></div><div class="enemy-name">ごうけいミミック</div><div class="hp-line"><span>ENEMY HP</span><b>${hp} / 1</b></div><div class="hp-track"><span class="${correct ? "hp-damaged" : ""}" style="width:${hp * 100}%"></span></div></div></div><div class="combat-skip"><span>ここでは割引将来報酬やQ値ではなく、単純な合計を比べます</span><button class="skip-button" id="rl-battle-skip">戦闘をスキップ</button></div>${battleAnswered ? `<div class="combat-result-flash ${correct ? "is-critical" : "is-miss"}"><strong>${correct ? "正解！" : "おしい！"}</strong><span>${correct ? "CRITICAL!" : "MISS"}</span></div>` : ""}</section></section>`;
+        if (!battleOrder.length) battleOrder = shuffleChoices(q.choices.length);
+        arrangeChoices("[data-rl-battle]", "data-rl-battle", battleOrder);
+        document.querySelector(".battle-card .route-choices")?.insertAdjacentHTML("afterend", hintBox(q.hint));
         document.querySelectorAll("[data-rl-battle]").forEach((button) => button.addEventListener("click", () => { battleChoice = Number(button.dataset.rlBattle); battleAnswered = true; renderBattle(); }));
         const go = () => { step = 9; navigate("lesson"); };
         document.getElementById("rl-battle-next")?.addEventListener("click", go);
         document.getElementById("rl-battle-skip").addEventListener("click", go);
+        if (battleAnswered) setTimeout(() => showBattleReview({ correct, selected: q.choices[battleChoice], answer: q.choices[q.answer], explanation: q.explanation, buttonText: "OK・工程10へ", onContinue: go }), 1020);
       }
 
-      function startBoss() { stopObserver(); bossIndex = 0; bossScore = 0; bossAnswered = false; bossChoice = -1; skippedBoss = false; navigate("boss"); }
+      function startBoss() { stopObserver(); bossIndex = 0; bossScore = 0; bossAnswered = false; bossChoice = -1; bossOrder = shuffleChoices(content.bossQuestions[0].choices.length); skippedBoss = false; transition({ boss: true, stage: "試練のダンジョン · 最深部" }, () => navigate("boss")); }
       function renderBoss() {
         activeScreen = "boss";
         stopObserver();
@@ -335,10 +345,15 @@
         const hit = bossAnswered && bossChoice === q.answer;
         const hp = 3 - bossScore;
         app.innerHTML = `<section class="quest-layout combat-layout rl-combat">${roadmap(true, 11)}<section class="boss-screen"><div class="combat-top"><div class="brand"><span class="brand-mark">AQ</span><span>AI QUEST <small>FINAL BATTLE</small></span></div><span class="encounter-count">最終ボス · 全3問</span></div><div class="boss-arena"><div class="boss-question-panel"><div class="boss-question-top"><p class="eyebrow">問題 ${bossIndex + 1} / 3</p><div class="boss-progress"><span style="width:${((bossIndex + 1) / 3) * 100}%"></span></div></div><h1>${q.prompt}</h1><div class="boss-options">${q.choices.map((choice, i) => `<button data-rl-boss="${i}" ${bossAnswered ? "disabled" : ""} class="${bossAnswered && i === q.answer ? "correct-answer" : ""} ${bossAnswered && i === bossChoice && i !== q.answer ? "wrong-answer" : ""}"><span>${String.fromCharCode(65 + i)}</span>${choice}</button>`).join("")}</div>${bossAnswered ? `<div class="boss-feedback ${hit ? "feedback-good" : "feedback-review"}"><strong>${hit ? "正解！ゴーレムにヒット！" : "おしい！正解を確認しよう"}</strong><span>${q.explanation}</span><button class="primary-button" id="rl-boss-next">${bossIndex === 2 ? "結果を見る" : "次の問題へ"} →</button></div>` : ""}</div><div class="boss-visual rl-boss-visual"><p class="battle-location">試練の最深部 · むげんループゴーレム</p><div class="rl-golem ${bossAnswered ? (hit ? "boss-hit" : "boss-dodge") : ""}" aria-label="石造りのゴーレム"><span>Q</span><i></i><i></i></div><h2>むげんループゴーレム</h2><p>学んだ仕組みでループを止めよう</p><div class="hp-line"><span>BOSS HP</span><b>${hp} / 3</b></div><div class="hp-track boss-hp-track"><span style="width:${(hp / 3) * 100}%"></span></div></div></div><div class="combat-skip"><span>スキップ時は勝敗を付けず、まとめへ進みます</span><button class="skip-button" id="rl-boss-skip">ボス戦をスキップ</button></div>${bossAnswered ? `<div class="combat-result-flash ${hit ? "is-critical" : "is-miss"}"><strong>${hit ? "正解！" : "おしい！"}</strong><span>${hit ? "CRITICAL!" : "MISS"}</span></div>` : ""}</section></section>`;
+        if (!bossOrder.length) bossOrder = shuffleChoices(q.choices.length);
+        arrangeChoices("[data-rl-boss]", "data-rl-boss", bossOrder, true);
+        document.querySelector(".boss-question-panel .boss-options")?.insertAdjacentHTML("afterend", hintBox(q.hint));
         document.querySelectorAll("[data-rl-boss]").forEach((button) => button.addEventListener("click", () => { bossChoice = Number(button.dataset.rlBoss); bossAnswered = true; if (bossChoice === q.answer) bossScore += 1; renderBoss(); }));
-        document.getElementById("rl-boss-next")?.addEventListener("click", () => { if (bossIndex < 2) { bossIndex += 1; bossAnswered = false; bossChoice = -1; renderBoss(); } else navigate("result"); });
-        document.getElementById("rl-boss-skip").addEventListener("click", () => { skippedBoss = true; navigate("result"); });
+        document.getElementById("rl-boss-next")?.addEventListener("click", advanceBoss);
+        document.getElementById("rl-boss-skip").addEventListener("click", () => { skippedBoss = true; bossAnswered = false; navigate("result"); });
+        if (bossAnswered) setTimeout(advanceBoss, 950);
       }
+      function advanceBoss() { if (!bossAnswered || document.querySelector(".battle-review-overlay")) return; if (bossIndex < 2) { bossIndex += 1; bossAnswered = false; bossChoice = -1; bossOrder = shuffleChoices(content.bossQuestions[bossIndex].choices.length); renderBoss(); } else showBossReview({ score: bossScore, questions: content.bossQuestions, onContinue: () => navigate("result") }); }
 
       function renderResult() {
         activeScreen = "result";
